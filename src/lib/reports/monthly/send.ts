@@ -3,7 +3,8 @@
  *
  *   • one report per client category (Campaigns, Clients, Partners, …) → GC report inbox
  *     (Campaigns also → sales@, the audience of the older campaign report)
- *   • one report per CAMPAIGN company → its registered user(s) / report email, Bcc report@
+ *   • one report per CAMPAIGN company → report@ ONLY, as a draft for the team to review.
+ *     2026-12-01: the app NEVER e-mails a client — the Gershon team sends client reports.
  *
  * Each email carries the full report in the body AND the same one-page PDF as
  * an attachment (the Linalysis pattern). Idempotent PER ITEM in
@@ -25,7 +26,7 @@ const SALES_INBOX = "sales@gershonconsulting.com";
 // Sender naming rule: Gershon-internal reports carry the "GC" prefix; the
 // client-facing one keeps the product name. gershon.ai is the only verified domain.
 const FROM_INTERNAL = `GC ${PRODUCT_NAME} <reports@gershon.ai>`;
-const FROM_CLIENT = "Social · Gershon.AI <reports@gershon.ai>";
+// No client sender: the app never e-mails clients (2026-12-01).
 
 export function buildLabel(): string {
   const sha = (process.env.NEXT_PUBLIC_APP_VERSION || "").slice(0, 7);
@@ -132,17 +133,21 @@ export async function runMonthlyReports(opts: { month?: string | null; force?: b
   const sent = opts.force ? {} : (await readSent())[b.win.key] || {};
   const out: MonthlyRunResult = { month: b.win.key, results: [] };
 
-  // 1. Each campaign company's own report first, so the category report can
-  //    say who received theirs.
+  // 1. Each campaign company's own report — as a DRAFT FOR THE TEAM ONLY.
+  //    2026-12-01 Olivier: "We are the ones sending all reports to clients. Not the app."
+  //    The app NEVER e-mails a client. Each client report goes to report@ only, with the
+  //    intended client recipients in the subject, so the team reviews it and sends it.
   for (const c of b.companies) {
     const item = `co:${c.model.id}`;
-    if (!c.recipients.length) { out.results.push({ item: c.model.name, skipped: "no report email on file" }); continue; }
     if (sent[item]) { out.results.push({ item: c.model.name, skipped: `already sent ${sent[item]}` }); continue; }
     const r = renderCompany(b, c.model, c.recipients.join(", "));
-    if (opts.dry) { out.results.push({ item: c.model.name, to: c.recipients, ok: true, skipped: "dry run" }); continue; }
-    const s = await resend({ from: FROM_CLIENT, to: c.recipients, bcc: [REPORT_INBOX], subject: r.subject, html: r.html, filename: r.filename, pdf: r.pdf.base64() });
-    out.results.push({ item: c.model.name, to: c.recipients, ...s });
-    if (s.ok) await markSent(b.win.key, item, c.recipients.join(","));
+    const to = [REPORT_INBOX];
+    const forWho = c.recipients.length ? c.recipients.join(", ") : "no client email on file";
+    const subject = `[TO REVIEW — not sent to client] ${r.subject} — for ${forWho}`;
+    if (opts.dry) { out.results.push({ item: c.model.name, to, ok: true, skipped: "dry run" }); continue; }
+    const s = await resend({ from: FROM_INTERNAL, to, subject, html: r.html, filename: r.filename, pdf: r.pdf.base64() });
+    out.results.push({ item: c.model.name, to, ...s });
+    if (s.ok) await markSent(b.win.key, item, `review draft → ${REPORT_INBOX}`);
     await pause(700);
   }
 
