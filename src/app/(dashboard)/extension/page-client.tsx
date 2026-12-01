@@ -14,6 +14,7 @@ import { CheckCircle2, Copy, Download, FolderOpen, Loader2, Puzzle, XCircle, Ale
 import {
   BRIDGE, EXTENSION_FOLDER_NAME, EXTENSION_FOLDER_PATH, EXTENSION_NAME, EXTENSION_ZIP_NAME, EXTENSION_ZIP_URL, versionLt,
 } from "@/lib/extension-version";
+import { PRODUCT_VERSION } from "@/lib/product";
 import { BackgroundCollectorCard } from "@/components/extension/background-collector";
 import { ThisComputerCard } from "@/components/extension/this-computer-card";
 
@@ -61,7 +62,7 @@ export function ExtensionPageClient({ latest }: { latest: string }) {
   return (
     <div className="space-y-4 max-w-[1100px]">
       <div>
-        <div className="text-[13px] font-medium text-red-700 mb-1">Social Tracking · Chrome extension</div>
+        <div className="text-[13px] font-medium text-red-700 mb-1">Social Tracking · Chrome extension · Extension v{latest} · App v{PRODUCT_VERSION}</div>
         <h1 className="text-[26px] leading-tight font-semibold tracking-tight text-gray-900 flex items-center gap-2"><Puzzle size={22} /> {EXTENSION_NAME}</h1>
         <p className="text-sm text-gray-600 mt-1 max-w-3xl">
           Visits the LinkedIn and X pages of our campaign and internal companies in this Chrome — in its own minimized window — and
@@ -78,9 +79,9 @@ export function ExtensionPageClient({ latest }: { latest: string }) {
         <h2 className="text-sm font-semibold text-gray-900 mb-2">In this browser</h2>
         <div className="flex items-center gap-2 text-sm">
           {detect.state === "checking" && (<><Loader2 size={16} className="animate-spin text-gray-500" /> Checking…</>)}
-          {detect.state === "missing" && (<><XCircle size={16} className="text-[#FE1B04]" /> Not installed in this browser. Latest version: v{latest}.</>)}
-          {detect.state === "found" && !old && (<><CheckCircle2 size={16} className="text-green-600" /> Installed, v{detect.version} — up to date.</>)}
-          {detect.state === "found" && old && (<><AlertTriangle size={16} className="text-[#FE1B04]" /> <span className="text-[#FE1B04] font-semibold">Installed v{detect.version} is out of date — latest v{latest}.</span></>)}
+          {detect.state === "missing" && (<><XCircle size={16} className="text-[#FE1B04]" /> Not installed in this browser. Latest extension version: v{latest}.</>)}
+          {detect.state === "found" && !old && (<><CheckCircle2 size={16} className="text-green-600" /> Installed, extension v{detect.version} — up to date.</>)}
+          {detect.state === "found" && old && (<><AlertTriangle size={16} className="text-[#FE1B04]" /> <span className="text-[#FE1B04] font-semibold">Installed extension v{detect.version} is out of date — latest v{latest}.</span></>)}
           <button onClick={check} className="ml-2 text-xs font-medium text-gray-500 hover:text-gray-900 underline">Check again</button>
         </div>
       </section>
@@ -98,7 +99,7 @@ export function ExtensionPageClient({ latest }: { latest: string }) {
           </ol>
           <a href={EXTENSION_ZIP_URL} download={EXTENSION_ZIP_NAME}
             className="mt-4 self-start inline-flex items-center gap-2 rounded-lg bg-[#FE1B04] text-white text-sm font-semibold px-4 py-2">
-            <Download size={16} /> Download v{latest}
+            <Download size={16} /> Download extension v{latest}
           </a>
         </section>
 
