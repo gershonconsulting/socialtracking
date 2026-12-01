@@ -51,7 +51,7 @@ export function ExtensionInstallBanner({ latest }: { latest: string }) {
         </div>
         <a href={EXTENSION_ZIP_URL} download={EXTENSION_ZIP_NAME}
           className="shrink-0 inline-flex items-center gap-2 bg-white border border-amber-300 text-amber-900 text-sm font-semibold rounded-lg px-3 py-1.5">
-          <Download size={15} /> Download v{latest}
+          <Download size={15} /> Download extension v{latest}
         </a>
       </div>
     );
@@ -61,13 +61,13 @@ export function ExtensionInstallBanner({ latest }: { latest: string }) {
     <div className="bg-[#FE1B04] text-white rounded-xl px-4 py-3 mb-5 flex items-center gap-3">
       <AlertOctagon size={18} className="shrink-0" />
       <div className="flex-1 text-sm">
-        <strong>Your Social Tracking extension is out of date (v{state.version}, latest v{latest}).</strong>{" "}
+        <strong>Your Social Tracking extension is out of date (extension v{state.version}, latest v{latest}).</strong>{" "}
         Update it so the post verification keeps working.{" "}
         <Link href="/extension" className="underline font-semibold">How to update</Link>
       </div>
       <a href={EXTENSION_ZIP_URL} download={EXTENSION_ZIP_NAME}
         className="shrink-0 inline-flex items-center gap-2 bg-white text-[#FE1B04] text-sm font-semibold rounded-lg px-3 py-1.5">
-        <Download size={15} /> Download v{latest}
+        <Download size={15} /> Download extension v{latest}
       </a>
     </div>
   );
