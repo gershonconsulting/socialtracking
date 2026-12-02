@@ -11,6 +11,18 @@ SPEC: docs/THREE-PLATFORM-SPLIT.md (sections 2, 14-17 for this product).
 SIBLINGS: social.gershon.ai (repo social), Publish (publish.gershon.ai).
 
 STATUS
+[DONE] ✅ 2026-12-02 nightly — v0.9.4 Gershon.AI email subject standard on the monthly mails (branch nightly/2026-12-02-subject-leftovers):
+       TOOL = "Social" (product Social Tracking). "GC Social Tracking — Campaigns — November 2026 · …" ->
+       "Social by Gershon.AI - All clients - Campaigns November 2026 report - 96% of posting objective · 120 posts · 3,400 engagements";
+       client results "VALOS — your November 2026 results with Gershon · 224% …" ->
+       "Social by Gershon.AI - VALOS - November 2026 results - 224% of posting objective"; Competition ->
+       "Social by Gershon.AI - Gershon Consulting - Competition November 2026 report - what we can learn · N competitor posts".
+       "[TO REVIEW — not sent to client] … — for X" prefix -> email footer "Held, not sent to client · to review, then send to: X".
+       Files: src/lib/email/ga-subject.ts, src/lib/reports/monthly/subjects.ts (used by monthly/send.ts; old *Subject() helpers in
+       render-html.ts / competition.ts left in place, unused). Test: npx tsx tests/ga-subject.test.mts; tsc clean.
+       ❌ Not deployed: the deploy route (social repo branch deploy/socialtracking) runs prisma db push --accept-data-loss — needs a
+          safe code-only deploy route first. ❌ Still old style: weekly ("GC Social Tracking — Week …"), daily Collection and the
+          ops reports (Posting / Content Ready / Competitive / Intelligence) subjects.
 [DONE] ✅ 2026-11-27 nightly — v0.9.2 GC sender on internal mail (branch nightly/2026-11-27-gc-senders): posting alerts + Publishing team alerts sent as "Social GershonCRM" now show "GC Social" when every To/Cc is @gershonconsulting.com/@gershon.ai. Address unchanged; any outside recipient = sender unchanged. Port of social v4.80.1: src/lib/email/sender.ts internalSender(), applied in src/lib/mail-bcc.ts withAuditBcc(); tests/internal-sender.test.mts.
 [DONE] ✅ 2026-11-11 wave 4 — v0.8.2 brand red switch (PR nightly/2026-11-11-socialtracking-brand-red, ❌ not merged/deployed): #CC3333→#FE1B04, #a8281f→#d11200, #fdf2f2→#fff5f5 across UI, tailwind red/brand scale, email/PDF renderers (daily, ops, monthly, alerts, campaigns). Old-hue tints retuned. 0 old codes left.
 [DONE] ✅ v0.8.0 BUILT 2026-10-29 (main, ❌ not deployed — waiting for Olivier's "deploy") — Olivier: "one pager per
