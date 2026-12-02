@@ -13,9 +13,10 @@
  */
 import prisma from "@/lib/db";
 import { categoryModel, companyModel, type CategoryModel, type CompanyModel, type CompanyMonth, type MonthWindow } from "./model";
-import { categorySubject, companySubject } from "./render-html";
+import { monthlyCategorySubject, monthlyCompanySubject, monthlyCompetitionSubject } from "./subjects";
+import { withSubjectFooter } from "@/lib/email/ga-subject";
 import { loadCategories, loadCompanyExtras, monthWindow, primaryOrgId } from "./data";
-import { competitionHtml, competitionModel, competitionPdf, competitionSubject, type CompetitionModel } from "./competition";
+import { competitionHtml, competitionModel, competitionPdf, type CompetitionModel } from "./competition";
 import { withAuditBcc } from "@/lib/mail-bcc";
 import { categoryView, companyView, onePageHtml, onePagePdf } from "./onepage";
 import { PRODUCT_NAME, PRODUCT_VERSION } from "@/lib/product";
@@ -106,17 +107,17 @@ export async function buildMonthly(month?: string | null): Promise<MonthlyBuild>
 export function renderCategory(b: MonthlyBuild, m: CategoryModel | CompetitionModel) {
   const build = buildLabel();
   if (m.kind === "competition") {
-    return { subject: competitionSubject(b.win, m), html: competitionHtml(b.win, m, build), pdf: competitionPdf(b.win, m, build), filename: `social-${b.win.key}-competition.pdf` };
+    return { subject: monthlyCompetitionSubject(b.win, m), html: competitionHtml(b.win, m, build), pdf: competitionPdf(b.win, m, build), filename: `social-${b.win.key}-competition.pdf` };
   }
   // v0.7.0: the one-pager design (lib/reports/monthly/onepage.ts).
-  const subject = categorySubject(b.win, m);
+  const subject = monthlyCategorySubject(b.win, m);
   const v = categoryView(b.win, m, b.monthsByCategory[m.key] || [], build);
   return { subject, html: onePageHtml(v, subject, "PDF attached."), pdf: onePagePdf(v), filename: `social-tracking-${b.win.key}-${slug(m.label)}.pdf` };
 }
 export function renderCompany(b: MonthlyBuild, m: CompanyModel, to: string) {
   const build = buildLabel();
   void to; // the client design has no "prepared for" line
-  const subject = companySubject(b.win, m);
+  const subject = monthlyCompanySubject(b.win, m);
   void build;
   const month = b.companies.find((x) => x.model.id === m.id)?.month ?? null;
   const v = companyView(b.win, m, month);
@@ -136,16 +137,18 @@ export async function runMonthlyReports(opts: { month?: string | null; force?: b
   // 1. Each campaign company's own report — as a DRAFT FOR THE TEAM ONLY.
   //    2026-12-01 Olivier: "We are the ones sending all reports to clients. Not the app."
   //    The app NEVER e-mails a client. Each client report goes to report@ only, with the
-  //    intended client recipients in the subject, so the team reviews it and sends it.
+  //    intended client recipients in the footer, so the team reviews it and sends it.
   for (const c of b.companies) {
     const item = `co:${c.model.id}`;
     if (sent[item]) { out.results.push({ item: c.model.name, skipped: `already sent ${sent[item]}` }); continue; }
     const r = renderCompany(b, c.model, c.recipients.join(", "));
     const to = [REPORT_INBOX];
     const forWho = c.recipients.length ? c.recipients.join(", ") : "no client email on file";
-    const subject = `[TO REVIEW — not sent to client] ${r.subject} — for ${forWho}`;
+    // v0.9.4 Gershon.AI standard: the old "[TO REVIEW — not sent to client]" subject prefix moves to the footer.
+    const subject = r.subject;
+    const html = withSubjectFooter(r.html, `Held, not sent to client · to review, then send to: ${forWho}`);
     if (opts.dry) { out.results.push({ item: c.model.name, to, ok: true, skipped: "dry run" }); continue; }
-    const s = await resend({ from: FROM_INTERNAL, to, subject, html: r.html, filename: r.filename, pdf: r.pdf.base64() });
+    const s = await resend({ from: FROM_INTERNAL, to, subject, html, filename: r.filename, pdf: r.pdf.base64() });
     out.results.push({ item: c.model.name, to, ...s });
     if (s.ok) await markSent(b.win.key, item, `review draft → ${REPORT_INBOX}`);
     await pause(700);
