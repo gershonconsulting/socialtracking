@@ -57,6 +57,8 @@ export interface CompanyMonth {
   top: ReportPost[];
   /** v0.8.0: every post of the month, oldest first (optional: older callers don't fill it) */
   all?: ReportPost[];
+  /** Posts the company put out itself since 2026-12-01 (not through Publish): information only, never in our totals. */
+  byCompany?: { posts: number; eng: number };
   themes: Array<[string, number]>;
   bestWeekday: string | null;
   /** What the Competition report learns from (see competition.ts). */

@@ -11,6 +11,7 @@ import rawDb from "@/lib/db-raw";
 import { THEMES } from "@/lib/competitors/analyze";
 import { getCompetitorIds } from "@/lib/competitors/store";
 import { DEFAULT_PER_WEEK, monthTarget, objectivesFor } from "@/lib/campaigns/objectives";
+import { isOurWork, loadDeliveries, splitOurWork, type DeliveryRow } from "@/lib/published";
 import type { CategoryData, CompanyExtras, CompanyMonth, MonthWindow, ReportPost } from "./model";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -54,9 +55,9 @@ export async function primaryOrgId(): Promise<string> {
 
 type PostRow = {
   clientId: string; platform: string; publishedDateLocal: string; likeCount: number; commentCount: number;
-  shareCount: number; postTextSnippet: string | null; postUrl: string | null; hashtags: string | null;
+  shareCount: number; postTextSnippet: string | null; postUrl: string | null; hashtags: string | null; externalPostId?: string | null;
 };
-const POST_SELECT = { clientId: true, platform: true, publishedDateLocal: true, likeCount: true, commentCount: true, shareCount: true, postTextSnippet: true, postUrl: true, hashtags: true } as const;
+const POST_SELECT = { clientId: true, platform: true, publishedDateLocal: true, likeCount: true, commentCount: true, shareCount: true, postTextSnippet: true, postUrl: true, hashtags: true, externalPostId: true } as const;
 
 /** Hashtags from the dedicated column (JSON or loose) and the text — same rule as lib/content/corpus.ts. */
 function tagsOf(p: PostRow): string[] {
@@ -78,6 +79,29 @@ async function postsIn(clientIds: string[], first: string, last: string): Promis
     where: { clientId: { in: clientIds }, publishedDateLocal: { gte: first, lte: last } },
     select: POST_SELECT,
   })) as PostRow[];
+}
+
+/**
+ * Posts of the given companies for a date range, with OUR work separated from the company's own
+ * (lib/published.ts): for CAMPAIGN and INTERNAL companies, from PUBLISH_ONLY_FROM on only posts
+ * delivered through Publish are ours. Other types (competitors, prospects, ...) are only observed,
+ * so everything collected counts as before.
+ */
+async function ourPostsIn(clients: Array<{ id: string; clientType: string }>, first: string, last: string): Promise<{ ours: PostRow[]; company: PostRow[] }> {
+  const all = await postsIn(clients.map((c) => c.id), first, last);
+  const ours: PostRow[] = [], company: PostRow[] = [];
+  const deliveries = await loadDeliveries(clients.filter((c) => isOurWork(c.clientType)).map((c) => c.id), first, last);
+  const make = (d: DeliveryRow, date: string): PostRow => ({
+    clientId: d.clientId || "", platform: d.platform, publishedDateLocal: date, likeCount: 0, commentCount: 0, shareCount: 0,
+    postTextSnippet: (d.text || "").slice(0, 300) || null, postUrl: d.postUrl, hashtags: null, externalPostId: d.externalPostId,
+  });
+  for (const c of clients) {
+    const mine = all.filter((r) => r.clientId === c.id);
+    if (!isOurWork(c.clientType)) { ours.push(...mine); continue; }
+    const sp = splitOurWork(c.id, mine, deliveries, make, { first, last });
+    ours.push(...sp.ours); company.push(...sp.company);
+  }
+  return { ours, company };
 }
 
 function themesOf(posts: PostRow[]): Array<[string, number]> {
@@ -141,6 +165,11 @@ function shapeCompany(win: MonthWindow, c: { id: string; name: string }, posts: 
   };
 }
 
+/** Posts the company put out itself (not through Publish): kept apart, never in our totals. */
+function withCompanyOwn(c: CompanyMonth, own: PostRow[]): CompanyMonth {
+  return own.length ? { ...c, byCompany: { posts: own.length, eng: own.reduce((s, p) => s + engOf(p), 0) } } : c;
+}
+
 /** Latest LinkedIn + X follower count per client, as of the month's last day. */
 async function latestFollowers(clientIds: string[], last: string): Promise<Map<string, number>> {
   const out = new Map<string, number>();
@@ -168,8 +197,8 @@ export async function loadCategories(win: MonthWindow, orgId: string): Promise<C
   const ids = clients.map((c) => c.id);
   const cur = bounds(win.y, win.m);
   const prevB = bounds(win.m === 0 ? win.y - 1 : win.y, (win.m + 11) % 12);
-  const posts = await postsIn(ids, cur.first, cur.last);
-  const prev = await postsIn(ids, prevB.first, prevB.last);
+  const { ours: posts, company: byCo } = await ourPostsIn(clients, cur.first, cur.last);
+  const { ours: prev } = await ourPostsIn(clients, prevB.first, prevB.last);
 
   // Latest follower count for COMPETITION companies ("who is most followed").
   const followers = await latestFollowers(clients.filter((c) => c.clientType === "COMPETITION").map((c) => c.id), cur.last);
@@ -183,7 +212,7 @@ export async function loadCategories(win: MonthWindow, orgId: string): Promise<C
     for (const r of rows) { const a = m.get(r.clientId) || []; a.push(r); m.set(r.clientId, a); }
     return m;
   };
-  const cm = by(posts), pm = by(prev);
+  const cm = by(posts), pm = by(prev), om = by(byCo);
   return CATEGORY_ORDER.map((cat) => ({
     key: cat.key, label: cat.label, perCompany: cat.perCompany,
     objective: cat.key === "CAMPAIGN",
@@ -193,7 +222,7 @@ export async function loadCategories(win: MonthWindow, orgId: string): Promise<C
       .map((c) => {
         const perWeek = obj.perWeek(c.id);
         const objective = cat.key === "CAMPAIGN" && c.status === "ACTIVE" ? { perWeek, target: monthTarget(perWeek, win.dim) } : null;
-        return shapeCompany(win, c, cm.get(c.id) || [], pm.get(c.id) || [], objective, followers.get(c.id) ?? null);
+        return withCompanyOwn(shapeCompany(win, c, cm.get(c.id) || [], pm.get(c.id) || [], objective, followers.get(c.id) ?? null), om.get(c.id) || []);
       }),
   }));
 }
@@ -263,8 +292,8 @@ export async function loadOneCompany(
   const cur = bounds(win.y, win.m);
   const prevB = bounds(win.m === 0 ? win.y - 1 : win.y, (win.m + 11) % 12);
   const last = uptoDay ? `${win.y}-${pad(win.m + 1)}-${pad(uptoDay)}` : cur.last;
-  const posts = await postsIn([client.id], cur.first, last);
-  const prev = await postsIn([client.id], prevB.first, prevB.last);
+  const { ours: posts, company: own } = await ourPostsIn([client], cur.first, last);
+  const { ours: prev } = await ourPostsIn([client], prevB.first, prevB.last);
   let objective: CompanyMonth["objective"] = null;
   if (client.clientType === "CAMPAIGN" && client.status === "ACTIVE") {
     const obj = await objectivesFor(orgId, [client]);
@@ -273,5 +302,5 @@ export async function loadOneCompany(
   }
   let followers: number | null = null;
   if (client.clientType === "COMPETITION") followers = (await latestFollowers([client.id], last)).get(client.id) ?? null;
-  return shapeCompany(win, client, posts, prev, objective, followers);
+  return withCompanyOwn(shapeCompany(win, client, posts, prev, objective, followers), own);
 }

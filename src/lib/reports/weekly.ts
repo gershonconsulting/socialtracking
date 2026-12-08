@@ -21,6 +21,7 @@ import { GRADE_COLOR, arenaScore, campaignScore, competitorScore, gradeOf, share
 import { weeklyEmailHtml } from "@/lib/reports/weekly-email";
 import { withAuditBcc } from "@/lib/mail-bcc";
 import { PRODUCT_NAME, PRODUCT_VERSION } from "@/lib/product";
+import { PUBLISH_ONLY_FROM, isOurWork, loadDeliveries, splitOurWork, type DeliveryRow } from "@/lib/published";
 
 export const WEEKLY_SENT_KEY = "weekly_report_sent";
 export const WEEKLY_TO = ["social@gershonconsulting.com"];
@@ -68,7 +69,7 @@ export function weekWindow(monday?: string | null, now = new Date()): WeekWindow
   return { key: days[0], first: days[0], last: days[6], days, label: `${label(days[0])} – ${label(days[6])}` };
 }
 
-type Row = { id: string; clientId: string; platform: string; publishedDateLocal: string; likeCount: number; commentCount: number; shareCount: number; postTextSnippet: string | null; postUrl: string | null };
+type Row = { id: string; clientId: string; platform: string; publishedDateLocal: string; likeCount: number; commentCount: number; shareCount: number; postTextSnippet: string | null; postUrl: string | null; externalPostId?: string | null };
 
 export interface WeeklyPost { id: string; clientId: string; company: string; date: string; net: string; text: string; eng: number; url: string | null }
 
@@ -77,6 +78,8 @@ export interface WeeklyCompany {
   posts: number; li: number; x: number; eng: number; days: number;
   perWeek: number | null; pct: number | null;
   top: WeeklyPost | null;
+  /** Posts the company put out itself since PUBLISH_ONLY_FROM — shown apart, never in our totals or grades. */
+  companyPosts: number; companyEng: number; companyTop: WeeklyPost | null;
 }
 
 export interface WeeklyRival { id: string; name: string; posts: number; eng: number; score: number; grade: Grade | null; top: WeeklyPost | null }
@@ -84,9 +87,14 @@ export interface WeeklyArena {
   campaignId: string; campaign: string; ours: { posts: number; eng: number };
   rivals: WeeklyRival[]; sov: number | null; score: number | null; grade: Grade | null;
 }
-export interface WeeklyData { win: WeekWindow; companies: WeeklyCompany[]; perDay: number[]; prevPosts: number; arenas: WeeklyArena[] }
+export interface WeeklyData { publishOnlyFrom: string; win: WeekWindow; companies: WeeklyCompany[]; perDay: number[]; prevPosts: number; arenas: WeeklyArena[] }
 
 const engOf = (r: Row) => (r.likeCount || 0) + (r.commentCount || 0) + (r.shareCount || 0);
+/** A Publish delivery the tracker has not collected yet: counts as our post with no engagement known. */
+const deliveryRow = (d: DeliveryRow, date: string): Row => ({
+  id: `pub:${d.externalPostId || d.postUrl || date}`, clientId: d.clientId || "", platform: d.platform, publishedDateLocal: date,
+  likeCount: 0, commentCount: 0, shareCount: 0, postTextSnippet: (d.text || "").slice(0, 300) || null, postUrl: d.postUrl, externalPostId: d.externalPostId,
+});
 const toPost = (r: Row, company: string): WeeklyPost => ({
   id: r.id, clientId: r.clientId, company, date: label(r.publishedDateLocal), net: r.platform === "LINKEDIN" ? "LinkedIn" : "X",
   text: r.postTextSnippet || "", eng: engOf(r), url: sourceLink(r.postUrl),
@@ -103,9 +111,20 @@ export async function loadWeekly(monday?: string | null, now = new Date()): Prom
   const ids = clients.map((c) => c.id);
   const prevStart = new Date(`${win.first}T00:00:00Z`); prevStart.setUTCDate(prevStart.getUTCDate() - 7);
   const prevEnd = new Date(`${win.first}T00:00:00Z`); prevEnd.setUTCDate(prevEnd.getUTCDate() - 1);
-  const select = { id: true, clientId: true, platform: true, publishedDateLocal: true, likeCount: true, commentCount: true, shareCount: true, postTextSnippet: true, postUrl: true } as const;
-  const rows = ids.length ? ((await prisma.socialPost.findMany({ where: { clientId: { in: ids }, publishedDateLocal: { gte: win.first, lte: win.last } }, select })) as Row[]) : [];
-  const prevPosts = ids.length ? await prisma.socialPost.count({ where: { clientId: { in: ids }, publishedDateLocal: { gte: iso(prevStart), lte: iso(prevEnd) } } }) : 0;
+  const select = { id: true, clientId: true, platform: true, publishedDateLocal: true, likeCount: true, commentCount: true, shareCount: true, postTextSnippet: true, postUrl: true, externalPostId: true } as const;
+  const collected = ids.length ? ((await prisma.socialPost.findMany({ where: { clientId: { in: ids }, publishedDateLocal: { gte: win.first, lte: win.last } }, select })) as Row[]) : [];
+  const prevCollected = ids.length ? ((await prisma.socialPost.findMany({ where: { clientId: { in: ids }, publishedDateLocal: { gte: iso(prevStart), lte: iso(prevEnd) } }, select })) as Row[]) : [];
+  // From PUBLISH_ONLY_FROM on, only posts delivered through Publish are OUR work (see lib/published.ts).
+  const deliveries = await loadDeliveries(ids, iso(prevStart), win.last);
+  const rows: Row[] = [], companyRows: Row[] = [];
+  let prevPosts = 0;
+  for (const c of clients) {
+    if (!isOurWork(c.clientType)) { rows.push(...collected.filter((r) => r.clientId === c.id)); prevPosts += prevCollected.filter((r) => r.clientId === c.id).length; continue; }
+    const mk = (d: DeliveryRow, date: string) => deliveryRow(d, date);
+    const cur = splitOurWork(c.id, collected.filter((r) => r.clientId === c.id), deliveries, mk, { first: win.first, last: win.last });
+    rows.push(...cur.ours); companyRows.push(...cur.company);
+    prevPosts += splitOurWork(c.id, prevCollected.filter((r) => r.clientId === c.id), deliveries, mk, { first: iso(prevStart), last: iso(prevEnd) }).ours.length;
+  }
   const obj = await objectivesFor(orgId, clients.filter((c) => c.clientType === "CAMPAIGN"));
 
   const perDay = win.days.map((d) => rows.filter((r) => r.publishedDateLocal === d).length);
@@ -115,12 +134,15 @@ export async function loadWeekly(monday?: string | null, now = new Date()): Prom
     const active = c.status === "ACTIVE";
     const perWeek = c.clientType === "CAMPAIGN" && active ? obj.perWeek(c.id) : null;
     const best = bestOf(mine);
+    const theirs = companyRows.filter((r) => r.clientId === c.id);
+    const theirBest = bestOf(theirs);
     return {
       id: c.id, name: c.name, type: c.clientType as "CAMPAIGN" | "INTERNAL", active,
       posts, li: mine.filter((r) => r.platform === "LINKEDIN").length, x: mine.filter((r) => r.platform !== "LINKEDIN").length,
       eng: mine.reduce((s, r) => s + engOf(r), 0), days: new Set(mine.map((r) => r.publishedDateLocal)).size,
       perWeek, pct: perWeek ? pctOf(posts, perWeek) : null,
       top: best ? toPost(best, c.name) : null,
+      companyPosts: theirs.length, companyEng: theirs.reduce((s, r) => s + engOf(r), 0), companyTop: theirBest ? toPost(theirBest, c.name) : null,
     };
   });
 
@@ -165,7 +187,7 @@ export async function loadWeekly(monday?: string | null, now = new Date()): Prom
       });
     }
   }
-  return { win, companies, perDay, prevPosts, arenas };
+  return { publishOnlyFrom: PUBLISH_ONLY_FROM, win, companies, perDay, prevPosts, arenas };
 }
 
 export interface WeeklyModel {
@@ -218,6 +240,8 @@ export function weeklyModel(d: WeeklyData, build: string): WeeklyModel {
       lines: d.arenas.slice(0, 6).map((a) => `${a.campaign} (you: ${a.grade ?? "—"}, ${a.sov ?? 0}% of posts) vs ${a.rivals.slice(0, 3).map((r) => `${r.name} ${r.grade ?? "—"} (${r.posts} posts, ${fmt(r.eng)} eng.)`).join(" · ")}`),
     });
   }
+  const theirs = d.companies.filter((c) => c.companyPosts > 0);
+  if (theirs.length) sections.push({ title: "Posted by the company (not our work, not in the grades)", lines: theirs.map((c) => `${c.name} — ${plural(c.companyPosts, "post")} by the company itself, ${fmt(c.companyEng)} engagements`) });
   if (best.length) sections.push({ title: "Best posts of the week", lines: best.map((b) => `${b.company} · ${b.net} · ${b.date} — ${fmt(b.eng)} engagements: "${clip(b.text, 80)}"`) });
 
   const headline = `Week grade ${weekGrade ?? "—"}${competitionGrade ? ` · Competition grade ${competitionGrade}` : ""} — ${weekVerdict(weekGrade)}`;
