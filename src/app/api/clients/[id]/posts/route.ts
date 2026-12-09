@@ -1,6 +1,7 @@
 export const runtime = 'edge';
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/db";
+import { etDate, splitByClient } from "@/lib/published";
 
 /**
  * GET /api/clients/[id]/posts?months=2&platform=LINKEDIN&calendar=0
@@ -62,7 +63,34 @@ export async function GET(
     });
 
     const truncated = rows.length > POST_LIMIT;
-    const posts = truncated ? rows.slice(0, POST_LIMIT) : rows;
+    const collectedPosts = truncated ? rows.slice(0, POST_LIMIT) : rows;
+
+    // Publish-only rule (from 2026-12-01): for our companies, posts the company made itself are
+    // returned apart (companyPosts) and stay out of the list, calendar and counts.
+    const owner = await prisma.client.findUnique({ where: { id }, select: { clientType: true } });
+    type PostRow = (typeof collectedPosts)[number] & { clientId: string };
+    const split = await splitByClient<PostRow>(
+      [{ id, clientType: owner?.clientType }],
+      collectedPosts.map((r) => ({ ...r, clientId: id })),
+      { first: allTime ? "2000-01-01" : etDate(since), last: etDate(new Date()) },
+      (d, date) => ({
+        id: "publish:" + (d.externalPostId || d.postUrl || date),
+        clientId: id,
+        platform: d.platform as PostRow["platform"],
+        externalPostId: d.externalPostId ?? "",
+        postUrl: d.postUrl,
+        postTextSnippet: null,
+        hasMedia: false,
+        likeCount: 0,
+        commentCount: 0,
+        shareCount: 0,
+        publishedAtUtc: new Date(d.postedAt as Date | string),
+        publishedDateLocal: date,
+      }),
+    );
+    const byDate = (a: PostRow, b: PostRow) => b.publishedAtUtc.getTime() - a.publishedAtUtc.getTime();
+    const posts = split.ours.filter((p) => !platform || String(p.platform) === platform).sort(byDate);
+    const companyPosts = split.company.sort(byDate);
     // v4.59.0 audit: all-time calendar starts at the oldest returned post, not the epoch.
     if (allTime) {
       const oldest = posts.length ? new Date(posts[posts.length - 1].publishedAtUtc) : new Date();
@@ -95,7 +123,7 @@ export async function GET(
 
     return NextResponse.json({
       success: true,
-      data: { posts, calendar, totalPosts: posts.length, truncated },
+      data: { posts, calendar, totalPosts: posts.length, truncated, companyPosts },
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Unknown error fetching posts";

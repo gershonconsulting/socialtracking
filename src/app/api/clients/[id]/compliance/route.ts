@@ -1,6 +1,7 @@
 export const runtime = 'edge';
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/db";
+import { splitByClient } from "@/lib/published";
 
 /**
  * GET /api/clients/[id]/compliance?month=2026-03
@@ -33,12 +34,14 @@ export async function GET(
   const todayStr = now.toISOString().split("T")[0];
 
   // Get all posts for this client in the month
-  const posts = await prisma.socialPost.findMany({
+  const collected = await prisma.socialPost.findMany({
     where: {
       clientId: id,
       publishedDateLocal: { gte: startDate, lte: endDate },
     },
     select: {
+      clientId: true,
+      externalPostId: true,
       platform: true,
       publishedDateLocal: true,
       postUrl: true,
@@ -50,6 +53,28 @@ export async function GET(
     take: 500,           // one month, even a daily-posting client won't exceed
     orderBy: { publishedDateLocal: "asc" },
   });
+
+  // Publish-only rule (from 2026-12-01): for our companies a day counts only with a Publish post;
+  // the company's own posts are returned apart in `companyPosts`.
+  const owner = await prisma.client.findUnique({ where: { id }, select: { clientType: true } });
+  type CRow = (typeof collected)[number];
+  const split = await splitByClient<CRow>(
+    [{ id, clientType: owner?.clientType }],
+    collected,
+    { first: startDate, last: endDate },
+    (d, date) => ({
+      clientId: id,
+      externalPostId: d.externalPostId ?? "",
+      platform: d.platform as CRow["platform"],
+      publishedDateLocal: date,
+      postUrl: d.postUrl,
+      postTextSnippet: null,
+      likeCount: 0,
+      commentCount: 0,
+      shareCount: 0,
+    }),
+  );
+  const posts = split.ours;
 
   // Get client's platform connections — include lastSyncAt so we can tell
   // 'never synced' apart from 'synced and found nothing' in the day grid.
@@ -141,6 +166,7 @@ export async function GET(
       },
       platforms: platformCompliance,
       calendar,
+      companyPosts: split.company.map((p) => ({ platform: p.platform, date: p.publishedDateLocal, url: p.postUrl, snippet: p.postTextSnippet, likes: p.likeCount, comments: p.commentCount, shares: p.shareCount })),
     },
   });
   } catch (err) {

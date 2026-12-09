@@ -6,6 +6,7 @@ export const runtime = 'edge';
  */
 import { NextResponse } from "next/server";
 import prisma from "@/lib/db";
+import { loadAdjust } from "@/lib/our-work-adjust";
 
 export async function GET() {
   try {
@@ -30,6 +31,22 @@ export async function GET() {
     for (const r of last) row(r.clientId).lastPostDateLocal = r._max.publishedDateLocal ?? null;
     for (const r of month) row(r.clientId).postsThisMonth = r._count._all;
     for (const r of last30) row(r.clientId).posts30 = r._count._all;
+
+    // Publish-only rule (from 2026-12-01): our companies' own-made posts leave these figures.
+    const clients = await prisma.client.findMany({ select: { id: true, clientType: true } });
+    const adj = await loadAdjust(clients, now);
+    for (const [id, a] of adj) {
+      const o = row(id);
+      o.lastPostDateLocal = a.lastOurDate;
+      for (const f of a.removed) {
+        if (f.date >= monthStart) o.postsThisMonth = Math.max(0, o.postsThisMonth - 1);
+        if (f.date >= d30) o.posts30 = Math.max(0, o.posts30 - 1);
+      }
+      for (const f of a.added) {
+        if (f.date >= monthStart) o.postsThisMonth++;
+        if (f.date >= d30) o.posts30++;
+      }
+    }
 
     return NextResponse.json({ success: true, data: out });
   } catch (err) {
