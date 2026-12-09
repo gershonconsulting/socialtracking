@@ -1,6 +1,6 @@
 # socialtracking status
 
-Last updated: 2026-12-08
+Last updated: 2026-12-09
 
 ## Deploy route
 Merge to `main` here, then run workflow `deploy-siblings.yml` in the **social** repo on branch `deploy/socialtracking`
@@ -8,7 +8,10 @@ Merge to `main` here, then run workflow `deploy-siblings.yml` in the **social** 
 → https://socialtracking.gershon.ai. It never runs prisma db push.
 Live check: `GET https://socialtracking.gershon.ai/api/ping` → `version`, `build`.
 
-## v0.10.0 (2026-12-08) — our work = posts published through Publish
+## v0.10.0 (2026-12-08) — MERGED and DEPLOYED 2026-12-09 ✅ (PR #11, live /api/ping version 0.10.0 build 80)
+- ✅ 2026-12-09 checks: tsc ✅, next build ✅, tests published 9/9, weekly 6/6, attainment 10/10 (remote-collect tests need a DB, same as main). Added: December month with zero Publish posts shows 'No posts published through Publish' (no error); test that months before Dec 2026 are unchanged.
+- ❌ Dry runs (POST /api/report/weekly|monthly ?dry=1) not called: need CRON_SECRET/REPORT_CRON_KEY or an admin session. Next client report using the rule: December monthly, Cloudflare cron '0 12 1 * *' = 2027-01-01 (monthly, clients); weekly internal mail Monday 2026-12-14 12:30 UTC.
+## v0.10.0 details (2026-12-08) — our work = posts published through Publish
 - Olivier 2026-12-08: "we should only consider the content we create from Publish; content created by the company is not part of our job."
 - ✅ From 2026-12-01 (PUBLISH_ONLY_FROM in src/lib/published.ts) a CAMPAIGN or INTERNAL company's posts count as OUR work only when they match a Publish delivery (ScheduledPost POSTED, ET day, matched to the collected post by LinkedIn activity id / X status id; a delivery not collected yet still counts). Same rules as Social's GET /api/report/promote?resource=published. Earlier days keep the old rule. Competitors, prospects, clients and other companies are only observed and unchanged.
 - ✅ Weekly report (internal, social@): posts, objective %, week grade, silent/behind, best posts and vs-last-week use Publish posts only; new section "Posted by the company (not our work)" in the e-mail and PDF, outside totals and grades.
