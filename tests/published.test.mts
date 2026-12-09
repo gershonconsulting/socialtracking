@@ -58,3 +58,17 @@ test("no PROMOTE_API_KEY: the feed cross-check is skipped, nothing is printed or
   assert.deepEqual(await P.crossCheckAgainstFeed("c1", "2026-12-01", "2026-12-07"), { checked: false });
   if (had) process.env.PROMOTE_API_KEY = had;
 });
+
+test("December: a client whose posts were all published outside Publish shows 0 of ours, no error (v0.10.0)", () => {
+  const rows = [row("a", "2026-12-02", li("7000000000000000021")), row("b", "2026-12-05", li("7000000000000000022"))];
+  const r = P.splitOurWork("c1", rows, [], mk, range);
+  assert.equal(r.ours.length, 0); assert.equal(r.company.length, 2);
+});
+
+test("months before December 2026 are unchanged, even if Publish deliveries exist", () => {
+  const nov = { first: "2026-11-01", last: "2026-11-30" };
+  const rows = [row("a", "2026-11-10", li("7000000000000000031")), row("b", "2026-11-20", li("7000000000000000032"))];
+  const deliveries = [{ clientId: "c1", platform: "LINKEDIN", postedAt: "2026-11-10T15:00:00Z", postUrl: li("7000000000000000031"), externalPostId: null, text: "t" }];
+  const r = P.splitOurWork("c1", rows, deliveries, mk, nov);
+  assert.deepEqual(r.ours.map((x: any) => x.id), ["a", "b"]); assert.equal(r.company.length, 0);
+});
