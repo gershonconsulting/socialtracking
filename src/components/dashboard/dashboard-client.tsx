@@ -120,6 +120,9 @@ interface DashboardClientData {
   daily?: Split;
   lastPostDateLocal: string | null;
   posts30d: number;
+  /** Posts the company made itself (not through Publish), from 2026-12-01. Never in totals. */
+  companyPosts?: Array<{ id: string; platform: string; date: string; url: string | null; snippet: string; likes: number; comments: number; shares: number }>;
+  companyPostCount?: number;
 }
 
 interface ComplianceData {
@@ -643,6 +646,35 @@ export function DashboardClient({
           </div>
         </div>
       )}
+
+      {(() => {
+        const rows = filtered.flatMap((c) => (c.companyPosts ?? []).map((p) => ({ ...p, company: c.name })));
+        if (rows.length === 0) return null;
+        const total = filtered.reduce((s, c) => s + (c.companyPostCount ?? 0), 0);
+        rows.sort((a, b) => b.date.localeCompare(a.date));
+        return (
+          <div className="bg-white rounded-xl border border-gray-200 mt-6" data-testid="company-posts">
+            <div className="px-5 py-4 border-b border-gray-100">
+              <h2 className="font-semibold text-gray-900">Posted by the company (not our work)</h2>
+              <p className="text-xs text-gray-500 mt-1">
+                {total} post{total === 1 ? "" : "s"} since Dec 1, 2026 that the company published itself, not through Publish.
+                They are not counted in the totals, grades or charts on this page.
+              </p>
+            </div>
+            <ul className="divide-y divide-gray-100">
+              {rows.slice(0, 40).map((p) => (
+                <li key={p.id} className="px-5 py-2.5 text-sm flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                  <span className="text-xs text-gray-400 tabular-nums">{p.date}</span>
+                  <span className="font-medium text-gray-700">{p.company}</span>
+                  <span className="text-xs text-gray-400">{p.platform === "TWITTER" ? "X" : p.platform === "LINKEDIN" ? "LinkedIn" : p.platform}</span>
+                  <span className="text-gray-500 truncate max-w-xl">{p.snippet || "(no text)"}</span>
+                  {p.url && <a href={p.url} target="_blank" rel="noopener noreferrer" className="text-xs text-blue-600 hover:underline">Original post</a>}
+                </li>
+              ))}
+            </ul>
+          </div>
+        );
+      })()}
 
     </div>
   );

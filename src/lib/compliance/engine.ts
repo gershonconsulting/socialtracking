@@ -10,6 +10,7 @@ import prisma from "@/lib/db";
 import { getExpectedPostingDates } from "./schedule";
 import { format, parseISO, eachDayOfInterval } from "date-fns";
 import { toZonedTime, formatInTimeZone } from "date-fns-tz";
+import { PUBLISH_ONLY_FROM, isOurWork, loadDeliveries, splitOurWork } from "@/lib/published";
 
 export interface ComplianceRunResult {
   clientId: string;
@@ -19,6 +20,8 @@ export interface ComplianceRunResult {
   datesExpected: number;
   datesVerified: number;
   datesMissing: number;
+  /** Posts the company made itself (not through Publish) on days under the Publish-only rule; not counted as ours. */
+  companyPosts: number;
 }
 
 /**
@@ -60,7 +63,7 @@ export async function recomputeCompliance(
   const rangeStartStr = format(localStart, "yyyy-MM-dd");
   const rangeEndStr = format(localEnd, "yyyy-MM-dd");
 
-  const posts = await prisma.socialPost.findMany({
+  const collected = await prisma.socialPost.findMany({
     where: {
       clientId,
       platformConnectionId,
@@ -68,6 +71,34 @@ export async function recomputeCompliance(
     },
     orderBy: { publishedAtUtc: "asc" },
   });
+
+  // Publish-only rule (from 2026-12-01): for our companies only posts published through Publish
+  // count. Earlier days keep every collected post.
+  let posts = collected;
+  let companyPosts = 0;
+  if (isOurWork(client.clientType) && rangeEndStr >= PUBLISH_ONLY_FROM) {
+    const deliveries = (await loadDeliveries([clientId], rangeStartStr, rangeEndStr)).filter(
+      (d) => d.platform === String(platform)
+    );
+    const split = splitOurWork(
+      clientId,
+      collected,
+      deliveries,
+      (d, date) =>
+        ({
+          // A delivery the tracker has not collected yet still counts for its day.
+          id: "",
+          clientId,
+          platform,
+          publishedDateLocal: date,
+          postUrl: d.postUrl,
+          externalPostId: d.externalPostId,
+        }) as (typeof collected)[number],
+      { first: rangeStartStr, last: rangeEndStr }
+    );
+    posts = split.ours;
+    companyPosts = split.company.length;
+  }
 
   // Group posts by date
   const postsByDate = new Map<string, typeof posts>();
@@ -117,7 +148,7 @@ export async function recomputeCompliance(
       // Verified
       status = ComplianceStatus.GREEN;
       const primary = dayPosts[0];
-      primaryPostId = primary.id;
+      primaryPostId = primary.id || null; // "" = Publish delivery not collected yet
       primaryPostUrl = primary.postUrl;
       datesVerified++;
     } else if (!isConnected || hasExpiredToken) {
@@ -186,6 +217,7 @@ export async function recomputeCompliance(
     datesExpected,
     datesVerified,
     datesMissing,
+    companyPosts,
   };
 }
 

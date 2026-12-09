@@ -114,3 +114,29 @@ export async function crossCheckAgainstFeed(clientId: string, from: string, to: 
     return { checked: true, feedPosts: body?.data?.totals?.posts };
   } catch { return { checked: false }; }
 }
+
+/**
+ * Applies the rule to many companies at once (dashboard, activity, compliance). Only CAMPAIGN/INTERNAL
+ * companies are filtered; every other row passes through as ours. Unmatched Publish deliveries become rows via `make`.
+ */
+export async function splitByClient<T extends TrackedRow>(
+  clients: Array<{ id: string; clientType?: string | null }>,
+  rows: T[],
+  range: { first: string; last: string },
+  make: (d: DeliveryRow, date: string, clientId: string) => T,
+): Promise<Split<T>> {
+  const gated = clients.filter((c) => isOurWork(c.clientType ?? "")).map((c) => c.id);
+  const gatedSet = new Set(gated);
+  const deliveries = await loadDeliveries(gated, range.first, range.last);
+  const ours: T[] = [], company: T[] = [];
+  const byClient = new Map<string, T[]>();
+  for (const r of rows) {
+    if (!gatedSet.has(r.clientId)) { ours.push(r); continue; }
+    const a = byClient.get(r.clientId) ?? []; a.push(r); byClient.set(r.clientId, a);
+  }
+  for (const id of gated) {
+    const s = splitOurWork(id, byClient.get(id) ?? [], deliveries, (d, date) => make(d, date, id), range);
+    ours.push(...s.ours); company.push(...s.company);
+  }
+  return { ours, company };
+}

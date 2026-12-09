@@ -41,6 +41,7 @@ const WINDOW_MONTHS: Record<WindowKey, string> = {
 
 export function PostsListing({ clientId, platform }: { clientId: string; platform?: string }) {
   const [posts, setPosts] = useState<Post[]>([]);
+  const [companyPosts, setCompanyPosts] = useState<Post[]>([]); // made by the company itself, not through Publish
   const [truncated, setTruncated] = useState(false); // v4.59.0 audit: API hit its row cap
   const [state, setState] = useState<LoadState>("loading");
   const [errorMsg, setErrorMsg] = useState<string>("");
@@ -77,6 +78,7 @@ export function PostsListing({ clientId, platform }: { clientId: string; platfor
         } else {
           const data = await r.json();
           setPosts(data?.data?.posts ?? []);
+          setCompanyPosts(data?.data?.companyPosts ?? []);
           setTruncated(Boolean(data?.data?.truncated));
           setState("ok");
           return;
@@ -150,6 +152,34 @@ export function PostsListing({ clientId, platform }: { clientId: string; platfor
     return true;
   });
 
+  const visibleCompany = companyPosts.filter((p) => {
+    const t = new Date(p.publishedAtUtc).getTime();
+    if (windowStart && t < windowStart.getTime()) return false;
+    if (windowEnd && t >= windowEnd.getTime()) return false;
+    return true;
+  });
+  const CompanyBlock = () =>
+    visibleCompany.length === 0 ? null : (
+      <div className="mt-6 border-t border-gray-200" data-testid="company-posts">
+        <div className="px-6 py-3 bg-gray-50">
+          <div className="text-sm font-semibold text-gray-900">Posted by the company (not our work)</div>
+          <div className="text-xs text-gray-500 mt-0.5">
+            {visibleCompany.length} post{visibleCompany.length === 1 ? "" : "s"} the company published itself, not through Publish. Not counted in our totals or grades.
+          </div>
+        </div>
+        <ul className="divide-y divide-gray-50">
+          {visibleCompany.map((p) => (
+            <li key={p.id} className="px-6 py-2.5 text-sm flex flex-wrap items-baseline gap-x-3">
+              <span className="text-xs font-mono text-gray-500">{p.publishedDateLocal}</span>
+              <span className="text-xs text-gray-400">{PLATFORM_LABELS[p.platform] ?? p.platform}</span>
+              <span className="text-gray-600 truncate max-w-xl">{p.postTextSnippet || "No text"}</span>
+              {p.postUrl && <a href={p.postUrl} target="_blank" rel="noopener noreferrer" className="text-xs text-blue-600 hover:underline">View</a>}
+            </li>
+          ))}
+        </ul>
+      </div>
+    );
+
   // v4.59.0 audit: the window is incomplete only if it reaches back past the oldest returned post.
   const oldestLoaded = posts.length ? new Date(posts[posts.length - 1].publishedAtUtc).getTime() : 0;
   const windowTruncated = truncated && (!windowStart || windowStart.getTime() < oldestLoaded);
@@ -186,6 +216,7 @@ export function PostsListing({ clientId, platform }: { clientId: string; platfor
         <div className="px-6 py-12 text-center text-sm text-gray-400">
           No posts in this window. Try another range or run a sync.
         </div>
+        <CompanyBlock />
       </>
     );
   }
@@ -258,6 +289,7 @@ export function PostsListing({ clientId, platform }: { clientId: string; platfor
         </tbody>
       </table>
     </div>
+    <CompanyBlock />
     </>
   );
 }

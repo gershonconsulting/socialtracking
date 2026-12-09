@@ -1,6 +1,7 @@
 import prisma from "@/lib/db";
 import { ClientStatus } from "@prisma/client";
 import { DashboardClient } from "./dashboard-client";
+import { loadAdjust, type Fact } from "@/lib/our-work-adjust";
 import type {
   CollectionStatus,
   CollectionState,
@@ -234,6 +235,40 @@ export async function getDashboardData() {
     else if (!(p in prev)) prev[p] = s.followerCount;
   }
 
+  // Publish-only rule (from 2026-12-01): for our companies, posts the company made itself leave
+  // every figure below and are listed apart; a Publish delivery not collected yet counts.
+  const adj = await loadAdjust(clients);
+  const shift = (clientId: string, f: Fact, sign: 1 | -1) => {
+    const bump = (b: Bucket) => {
+      b.posts += sign; b.likes += sign * f.likes; b.comments += sign * f.comments; b.shares += sign * f.shares; b.views += sign * f.views;
+    };
+    const get = (m: Map<string, Bucket>) => { let b = m.get(clientId); if (!b) { b = emptyBucket(); m.set(clientId, b); } return b; };
+    bump(get(allTimeM));
+    if (f.date >= thisMonthStart && f.date < nextMonthStart) bump(get(thisMonthM));
+    if (f.date >= lastMonthStart && f.date < thisMonthStart) bump(get(lastMonthM));
+    if (f.date >= thisYearStart) bump(get(thisYearM));
+    if (f.date >= lastWeekStart && f.date <= todayStr) bump(get(lastWeekM));
+    const pc = postCountsM.get(clientId) ?? {}; postCountsM.set(clientId, pc);
+    pc[f.platform] = Math.max(0, (pc[f.platform] ?? 0) + sign);
+    if (f.date >= win30Start && f.date <= todayStr) posts30M.set(clientId, Math.max(0, (posts30M.get(clientId) ?? 0) + sign));
+    const mk = f.date.slice(0, 7);
+    const per = monthlyM.get(clientId) ?? {}; monthlyM.set(clientId, per);
+    const byNet = (per[mk] ??= {});
+    const cell = (byNet[f.platform] ??= { posts: 0, likes: 0, comments: 0, shares: 0, views: 0 });
+    cell.posts += sign; cell.likes += sign * f.likes; cell.comments += sign * f.comments; cell.shares += sign * f.shares; cell.views += sign * f.views;
+    if (f.date >= day10Start) {
+      const d = dailyM.get(clientId) ?? {}; dailyM.set(clientId, d);
+      const dn = (d[f.date] ??= {});
+      const dc = (dn[f.platform] ??= { posts: 0, likes: 0, comments: 0, shares: 0, views: 0 });
+      dc.posts += sign; dc.likes += sign * f.likes; dc.comments += sign * f.comments; dc.shares += sign * f.shares; dc.views += sign * f.views;
+    }
+  };
+  for (const [clientId, a] of adj) {
+    a.removed.forEach((f) => shift(clientId, f, -1));
+    a.added.forEach((f) => shift(clientId, f, 1));
+    lastPostM.set(clientId, a.lastOurDate);
+  }
+
   return clients.map((client) => {
     const buckets = {
       lastWeek: lastWeekM.get(client.id) ?? emptyBucket(),
@@ -278,6 +313,9 @@ export async function getDashboardData() {
       daily: dailyM.get(client.id) ?? {},
       lastPostDateLocal: lastPostM.get(client.id) ?? null,
       posts30d: posts30M.get(client.id) ?? 0,
+      // Posted by the company itself (not through Publish) from 2026-12-01: NOT in any figure above.
+      companyPosts: (adj.get(client.id)?.company ?? []).slice(0, 25),
+      companyPostCount: adj.get(client.id)?.company.length ?? 0,
     };
   });
 }

@@ -8,6 +8,15 @@ Merge to `main` here, then run workflow `deploy-siblings.yml` in the **social** 
 → https://socialtracking.gershon.ai. It never runs prisma db push.
 Live check: `GET https://socialtracking.gershon.ai/api/ping` → `version`, `build`.
 
+## v0.11.0 (2026-12-09) — dashboard, activity and compliance use Publish-only
+- Olivier 2026-12-09 ("Attainment too"): the dashboard must follow the same rule as the reports.
+- ✅ From 2026-12-01, for CAMPAIGN/INTERNAL companies: Dashboard + Summary totals, windows (week/month/year/all time), per-network split, daily/monthly charts, Posts (30d), last post and the Companies "activity" figures (`/api/clients/activity`) count Publish posts only (`src/lib/our-work-adjust.ts`, matching = `published.ts`). Months before December keep every collected post.
+- ✅ New list "Posted by the company (not our work)" on the Dashboard/Summary (last 40, all companies in view) and on each company's Posts tab; excluded from every total, grade and chart. APIs: `/api/clients/[id]/posts` and `/compliance` return `companyPosts` apart.
+- ✅ Per-company compliance (`/api/clients/[id]/compliance`: days with posts, %) and the DailyCompliance engine (`compliance/engine.ts`, so a later sync cannot overwrite Social's recompute with the old rule) use Publish-only from Dec 1. A Publish delivery not collected yet still counts.
+- Tests: tests/our-work-adjust.test.mts (5: Dec Publish counts; Dec non-Publish out of totals and in the company list; uncollected delivery; November unchanged; mixed) + published 9, attainment 10, weekly 6 all pass; tsc ✅; next build ✅.
+- ❌ Not covered by a test: the SQL/aggregate wiring in dashboard-content (needs a database); not seen live on a real December company yet.
+- ❌ `/api/campaigns/attainment` here reads DailyCompliance as before; the numbers change once Social v4.96.0 recomputes Dec 1-9 (workflow `recompute-publish-only`).
+
 ## v0.10.0 (2026-12-08) — MERGED and DEPLOYED 2026-12-09 ✅ (PR #11, live /api/ping version 0.10.0 build 80)
 - ✅ 2026-12-09 checks: tsc ✅, next build ✅, tests published 9/9, weekly 6/6, attainment 10/10 (remote-collect tests need a DB, same as main). Added: December month with zero Publish posts shows 'No posts published through Publish' (no error); test that months before Dec 2026 are unchanged.
 - ❌ Dry runs (POST /api/report/weekly|monthly ?dry=1) not called: need CRON_SECRET/REPORT_CRON_KEY or an admin session. Next client report using the rule: December monthly, Cloudflare cron '0 12 1 * *' = 2027-01-01 (monthly, clients); weekly internal mail Monday 2026-12-14 12:30 UTC.
