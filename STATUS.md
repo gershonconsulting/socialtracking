@@ -8,7 +8,7 @@ Merge to `main` here, then run workflow `deploy-siblings.yml` in the **social** 
 → https://socialtracking.gershon.ai. It never runs prisma db push.
 Live check: `GET https://socialtracking.gershon.ai/api/ping` → `version`, `build`.
 
-## v0.11.0 (2026-12-09) — dashboard, activity and compliance use Publish-only
+## v0.11.0 (2026-12-09) — dashboard, activity and compliance use Publish-only — MERGED and DEPLOYED ✅ (PR #12, live /api/ping version 0.11.0 build 81)
 - Olivier 2026-12-09 ("Attainment too"): the dashboard must follow the same rule as the reports.
 - ✅ From 2026-12-01, for CAMPAIGN/INTERNAL companies: Dashboard + Summary totals, windows (week/month/year/all time), per-network split, daily/monthly charts, Posts (30d), last post and the Companies "activity" figures (`/api/clients/activity`) count Publish posts only (`src/lib/our-work-adjust.ts`, matching = `published.ts`). Months before December keep every collected post.
 - ✅ New list "Posted by the company (not our work)" on the Dashboard/Summary (last 40, all companies in view) and on each company's Posts tab; excluded from every total, grade and chart. APIs: `/api/clients/[id]/posts` and `/compliance` return `companyPosts` apart.
