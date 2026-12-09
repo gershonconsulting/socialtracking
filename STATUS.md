@@ -1,12 +1,23 @@
 # socialtracking status
 
-Last updated: 2026-11-27
+Last updated: 2026-12-08
 
 ## Deploy route
 Merge to `main` here, then run workflow `deploy-siblings.yml` in the **social** repo on branch `deploy/socialtracking`
 (workflow_dispatch or a push to that branch). It builds socialtracking@main and deploys Cloudflare Pages `gershon-socialtracking`
 → https://socialtracking.gershon.ai. It never runs prisma db push.
 Live check: `GET https://socialtracking.gershon.ai/api/ping` → `version`, `build`.
+
+## v0.10.0 (2026-12-08) — our work = posts published through Publish
+- Olivier 2026-12-08: "we should only consider the content we create from Publish; content created by the company is not part of our job."
+- ✅ From 2026-12-01 (PUBLISH_ONLY_FROM in src/lib/published.ts) a CAMPAIGN or INTERNAL company's posts count as OUR work only when they match a Publish delivery (ScheduledPost POSTED, ET day, matched to the collected post by LinkedIn activity id / X status id; a delivery not collected yet still counts). Same rules as Social's GET /api/report/promote?resource=published. Earlier days keep the old rule. Competitors, prospects, clients and other companies are only observed and unchanged.
+- ✅ Weekly report (internal, social@): posts, objective %, week grade, silent/behind, best posts and vs-last-week use Publish posts only; new section "Posted by the company (not our work)" in the e-mail and PDF, outside totals and grades.
+- ✅ Monthly reports (category + each campaign company's own report, THESE GO TO CLIENTS): same rule in the data layer (posts, engagement, posting days, objective %). CompanyMonth.byCompany keeps the company's own posts apart; deliberately NOT rendered in the client e-mails (positives-only rule). Held in an open PR for Olivier's OK because what clients receive changes.
+- Source: the Social feed returns totals and the top 10 posts only, not enough to list a month, so the same ScheduledPost rows are read from the shared database. Optional cross-check against the feed: set PROMOTE_API_KEY (and SOCIAL_API_URL, default https://social.gershon.ai) in the Pages project; crossCheckAgainstFeed() in src/lib/published.ts. No new secret is needed for the reports to work.
+- Tests 2026-12-08: published 7/7, weekly-report 6/6, attainment 10/10, tsc ✅. Not run: next build locally, a live weekly send.
+- ❌ DailyCompliance / /api/campaigns/attainment and /api/campaigns/monthly (posting-objective attainment) are still computed by Social's pipeline from every collected post: needs the same rule in Social's compliance job. Not touched here.
+- ❌ Dashboard and company pages still list every collected post (observation); only the reports changed.
+- ❌ Live check after deploy: weekly dry run for the week of Dec 7 (POST /api/report/weekly dry) and compare posts with Publish.
 
 ## v0.9.2 (nightly 2026-11-27) — GC sender on internal mail
 - ✅ Internal-only e-mails (all To/Cc Gershon) sent as "Social GershonCRM" / "Social.gershon.ai" now show "GC Social" (address kept); client mail unchanged. sender.ts internalSender() via mail-bcc.ts withAuditBcc() (port of social v4.80.1).

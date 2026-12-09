@@ -10,6 +10,7 @@
  * A month with no posts still downloads: a short, honest page saying nothing
  * was collected, rather than an error.
  */
+import { PUBLISH_ONLY_FROM, isOurWork } from "@/lib/published";
 import prisma from "@/lib/db";
 import { companyModel, type CompanyModel, type MonthWindow } from "./model";
 import { companyView, onePagePdf } from "./onepage";
@@ -67,7 +68,7 @@ export async function buildClientOnePager(clientId: string, monthKey?: string | 
     model.head = model.head.replace(` in ${win.name}.`, ` so far in ${win.name}.`);
     model.ideas = model.ideas.filter((i) => !/^Reach /.test(i[0])); // month not over — no catch-up advice yet
   }
-  if (!model) model = emptyModel(win, client.id, client.name, extras.recipientName, inProgress);
+  if (!model) model = emptyModel(win, client.id, client.name, extras.recipientName, inProgress, isOurWork(client.clientType) && key >= PUBLISH_ONLY_FROM.slice(0, 7));
 
   if (inProgress) win.nextName = `the rest of ${win.name}`; // "Ideas for the rest of October"
   void buildLabel;
@@ -76,12 +77,14 @@ export async function buildClientOnePager(clientId: string, monthKey?: string | 
   return { view, model, win, key, inProgress, client, recipients: extras.recipients, filename };
 }
 
-export function emptyModel(win: MonthWindow, id: string, name: string, toName: string | null, inProgress: boolean): CompanyModel {
+export function emptyModel(win: MonthWindow, id: string, name: string, toName: string | null, inProgress: boolean, publishOnly = false): CompanyModel {
   const when = inProgress ? `so far in ${win.name}` : `in ${win.name} ${win.y}`;
   return {
     kind: "company", id, name, toName,
-    head: `No posts collected for ${name} ${when}.`,
-    lead: "Nothing was published on the LinkedIn or X pages we follow for this company during this period.",
+    head: publishOnly ? `No posts published through Publish for ${name} ${when}.` : `No posts collected for ${name} ${when}.`,
+    lead: publishOnly
+      ? "No post was published through Publish for this company during this period. Posts the company made on its own pages are not part of our work."
+      : "Nothing was published on the LinkedIn or X pages we follow for this company during this period.",
     tiles: [
       { label: "POSTS PUBLISHED", value: "0", sub: "LinkedIn + X", color: "ink" },
       { label: "PER POST", value: "—", sub: "engagements per post", color: "ink" },

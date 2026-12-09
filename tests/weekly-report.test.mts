@@ -65,3 +65,18 @@ test("render: grades, three choices per post, no raw HTML from post text", () =>
   assert.ok(!html.includes("<script>x"));
   writeFileSync("/tmp/weekly-sample.html", html);
 });
+
+test("posts the company made itself are shown apart and never counted in our totals or grade (v0.10.0)", () => {
+  const win = W.weekWindow("2026-12-07");
+  const companies = [
+    { id: "valos", name: "VALOS", type: "CAMPAIGN", active: true, posts: 2, li: 2, x: 0, eng: 10, days: 2, perWeek: 4, pct: 50, top: null,
+      companyPosts: 3, companyEng: 55, companyTop: { id: "z1", clientId: "valos", company: "VALOS", date: "Dec 9", net: "LinkedIn", text: "Our own announcement", eng: 40, url: "https://www.linkedin.com/feed/update/urn:li:activity:77/" } },
+  ];
+  const d = { publishOnlyFrom: "2026-12-01", win, companies, perDay: [0, 1, 1, 0, 0, 0, 0], prevPosts: 0, arenas: [] };
+  const m = W.weeklyModel(d, "test");
+  assert.equal(m.posts, 2); assert.equal(m.delivered, 2); assert.equal(m.pct, 50); // the 3 company posts add nothing
+  const html = E.weeklyEmailHtml(d, m, "test");
+  assert.ok(html.includes("Posted by the company (not our work)"));
+  assert.ok(html.includes("3 posts") && html.includes("Our own announcement"));
+  assert.ok(m.report.sections.some((s: any) => /not our work/.test(s.title)));
+});

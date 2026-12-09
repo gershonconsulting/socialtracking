@@ -141,7 +141,16 @@ export function weeklyEmailHtml(d: WeeklyData, m: WeeklyModel, build: string): s
       <td style="padding:7px 0;border-bottom:1px solid ${RULE};text-align:right;color:${c.posts ? INK : RED};white-space:nowrap;">${c.posts} posts · ${c.li} LinkedIn · ${c.x} X · ${fmt(c.eng)} eng.</td></tr>`).join("")}</table></td></tr>`);
   }
 
-  const grades = `<span style="font-size:11px;color:${MUT};">Grades: A ≥ 90 · B ≥ 75 · C ≥ 60 · D ≥ 40 · F below. Week = planned posts published. Competition = rival volume (5 posts = full) and engagement per post vs the campaign. You vs them = your share of posts and engagement against the strongest rival.</span>`;
+  // ── Posted by the company itself (not our work) ─────────────────────────────
+  const theirs = [...m.campaigns, ...m.internal].filter((c) => c.companyPosts > 0);
+  if (theirs.length) {
+    rows.push(sectionTitle("Posted by the company (not our work)", `Posts the company put out itself since ${d.publishOnlyFrom}, not through Publish. Shown for information only: never counted in our posts, grades or objectives.`));
+    rows.push(`<tr><td><table role="presentation" style="width:100%;border-collapse:collapse;font-size:13px;">${theirs.map((c) => `<tr>
+      <td style="padding:7px 0;border-bottom:1px solid ${RULE};"><a href="${esc(companyLink(c.id))}" style="color:${INK};font-weight:600;text-decoration:none;">${esc(c.name)}</a>${c.companyTop ? `<div style="font-size:12px;color:${MUT};margin-top:2px;">${c.companyTop.url ? `<a href="${esc(c.companyTop.url)}" style="color:${MUT};">“${esc(clip(c.companyTop.text, 90))}”</a>` : `“${esc(clip(c.companyTop.text, 90))}”`}</div>` : ""}</td>
+      <td style="padding:7px 0;border-bottom:1px solid ${RULE};text-align:right;color:${MUT};white-space:nowrap;vertical-align:top;">${c.companyPosts} post${c.companyPosts === 1 ? "" : "s"} · ${fmt(c.companyEng)} eng.</td></tr>`).join("")}</table></td></tr>`);
+  }
+
+  const grades = `<span style="font-size:11px;color:${MUT};">Our work = posts published through Publish (from ${esc(d.publishOnlyFrom)}). Grades: A ≥ 90 · B ≥ 75 · C ≥ 60 · D ≥ 40 · F below. Week = planned posts published. Competition = rival volume (5 posts = full) and engagement per post vs the campaign. You vs them = your share of posts and engagement against the strongest rival.</span>`;
 
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(m.subject)}</title></head>
 <body style="margin:0;padding:0;background:#f3f3f1;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:${INK};">
