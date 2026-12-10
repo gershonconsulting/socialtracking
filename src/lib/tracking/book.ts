@@ -19,7 +19,13 @@ import { PRODUCT_CLIENT_TYPES } from "@/lib/product";
 import { getCurrentOrgId } from "@/lib/scoped-db";
 import { objectivesFor } from "@/lib/campaigns/objectives";
 import { readEvidence, type Evidence } from "@/lib/extension/evidence";
-import { companyEvidence, DEFAULT_PER_WEEK, toS } from "@/lib/tracking/attainment";
+import { addDays, companyEvidence, DEFAULT_PER_WEEK, toS } from "@/lib/tracking/attainment";
+import { loadDeliveries, type DeliveryRow } from "@/lib/published";
+import { buildNetFlags } from "@/lib/tracking/network-grid-build";
+import type { CollectedRow, NetFlags } from "@/lib/tracking/network-grid";
+
+/** Days of per-network detail kept for the "Who posted when" grid (20 weekdays + margin). */
+const GRID_DAYS = 45;
 
 export const NET_KEYS = ["LINKEDIN", "TWITTER"] as const;
 
@@ -50,6 +56,8 @@ export interface BookCompany {
   lastPost: { date: string; url: string | null; platform: string } | null;
   /** Posting weekdays, all time: "YYYY-MM-DD" → 1 LinkedIn, 2 X, 3 both. */
   posted: Record<string, number>;
+  /** Last GRID_DAYS days per network: collected / delivered by Publish / delivery collected (network-grid.ts). */
+  grid: NetFlags;
 }
 
 export interface Book {
@@ -103,6 +111,23 @@ export async function loadBook(): Promise<Book> {
     orgId ? objectivesFor(orgId, clients).catch(() => null) : Promise.resolve(null),
   ]);
 
+  // Per-network detail for the grid: a bounded window, a few columns (never the whole history).
+  const gridFrom = addDays(today, -GRID_DAYS);
+  const [gridPosts, gridDeliveries] = await Promise.all([
+    prisma.socialPost.findMany({
+      where: { clientId: { in: ids }, platform: { in: ["LINKEDIN", "TWITTER"] }, publishedDateLocal: { gte: gridFrom } },
+      select: { clientId: true, platform: true, publishedDateLocal: true, postUrl: true, externalPostId: true },
+    }).catch(() => [] as Array<CollectedRow & { clientId: string }>),
+    loadDeliveries(ids, gridFrom, today, gridFrom).catch(() => [] as DeliveryRow[]),
+  ]);
+  const gridM = new Map<string, NetFlags>();
+  for (const id of ids) {
+    gridM.set(id, buildNetFlags(
+      gridPosts.filter((p) => p.clientId === id).map((p) => ({ ...p, platform: String(p.platform) })),
+      gridDeliveries.filter((d) => d.clientId === id),
+    ));
+  }
+
   const updM = new Map(upd.map((r) => [r.platformConnectionId, iso(new Date(r.u))]));
   const lastM = new Map(last.map((r) => [r.clientId, r]));
   const postedM = new Map<string, Record<string, number>>();
@@ -147,6 +172,7 @@ export async function loadBook(): Promise<Book> {
       evidenceDate: ev.date,
       lastPost: lp ? { date: lp.d, url: lp.url, platform: lp.platform } : null,
       posted: postedM.get(c.id) ?? {},
+      grid: gridM.get(c.id) ?? { LINKEDIN: {}, TWITTER: {} },
     };
   });
 
