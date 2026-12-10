@@ -19,7 +19,7 @@
  */
 
 import { ClientFrames } from "@/components/ui/client-frames";
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { matchesCategory, useViewFilters } from "@/lib/view-filters";
 import Link from "next/link";
 import {
@@ -28,9 +28,10 @@ import {
 } from "lucide-react";
 import type { TrackingDashData } from "./dashboard-data";
 import type { BookCompany } from "@/lib/tracking/book";
+import { NETS, lastWeekdays, netRow, type Net, type NetCell } from "@/lib/tracking/network-grid";
 import {
   addDays, addMonths, attainment, daysInMonth, isStale, isWeekday, maxS, minS, monthKey, monthLast,
-  weekdays, weekdaysSince, toD, BEHIND_RATE, QUIET_WEEKDAYS_ALERT, STALE_EVIDENCE_HOURS, type Attainment,
+  weekdays, weekdaysSince, toD, companyEvidence, BEHIND_RATE, QUIET_WEEKDAYS_ALERT, STALE_EVIDENCE_HOURS, type Attainment,
 } from "@/lib/tracking/attainment";
 
 type W = "lw" | "lm" | "tm" | "ty" | "all";
@@ -1057,62 +1058,78 @@ function HeroStat({ label, value, sub, warn }: { label: string; value: string; s
   );
 }
 
-/** Last 20 weekdays × company: LinkedIn / X / both / no post / not verifiable / not due. */
+/**
+ * Last 20 weekdays × company, ONE LINE PER NETWORK (v0.12.0, Olivier 2026-12-10):
+ * green posted and collected · orange posted, not collected · red not posted ·
+ * grey not collected. Saturdays and Sundays are not shown. Rules: lib/tracking/network-grid.ts.
+ */
+const CELL: Record<NetCell, { bg: string; tip: string }> = {
+  collected: { bg: "#2E7D4F", tip: "posted and collected" },
+  uncollected: { bg: "#F59E0B", tip: "posted, not collected yet" },
+  missing: { bg: "#FE1B04", tip: "not posted" },
+  unknown: { bg: "#D1D5DB", tip: "not collected" },
+  off: { bg: "transparent", tip: "before the campaign start" },
+};
+const NET_LABEL: Record<Net, string> = { LINKEDIN: "LinkedIn", TWITTER: "X (Twitter)" };
+
 function PostingCalendar({ companies, today }: { companies: BookCompany[]; today: string }) {
-  const days: string[] = [];
-  for (let d = addDays(today, -1); days.length < 20; d = addDays(d, -1)) if (isWeekday(d)) days.unshift(d);
+  const days = lastWeekdays(today, 20);
   const weekStart = (d: string) => (toD(d).getUTCDay() === 1);
+  const dow = (d: string) => toD(d).toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" });
+  const cols = "190px 84px 1fr 52px";
   const rows = companies
     .map((co) => {
-      const states = days.map((d) => dayState(co, d, today));
-      const v = states.filter((x) => x === "verified").length;
-      const due = states.filter((x) => x === "verified" || x === "missing" || x === "unknown").length;
-      return { co, states, v, due };
+      const nets = NETS.map((n) => {
+        const accounts = co.accounts.filter((a) => a.platform === n);
+        const ev = companyEvidence(accounts.map((a) => a.lastGood)).date;
+        return { n, tracked: accounts.length > 0, ...netRow(co.grid?.[n], days, { campaignStart: co.campaignStart, evidenceDate: ev }) };
+      });
+      const best = Math.max(...nets.map((r) => (r.due ? r.posted / r.due : 0)));
+      return { co, nets, best };
     })
-    .sort((a, b) => (a.due ? a.v / a.due : 2) - (b.due ? b.v / b.due : 2) || a.co.name.localeCompare(b.co.name));
+    .sort((a, b) => a.best - b.best || a.co.name.localeCompare(b.co.name));
   return (
     <section className="gx-card overflow-hidden">
       <div className="px-5 py-4 border-b border-gray-100 flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-[15px] font-semibold text-gray-900">Who posted when — last 4 weeks</h2>
-          <p className="text-xs text-gray-500 mt-0.5">One square per weekday · furthest behind first · hover a square for the day</p>
+          <p className="text-xs text-gray-500 mt-0.5">One line per network · one square per weekday (no Saturdays or Sundays) · furthest behind first</p>
         </div>
-        <div className="flex flex-wrap items-center gap-3 text-[11px] text-gray-500">
-          <Legend c={C_LI} t="LinkedIn" /><Legend c={C_X} t="X" />
-          <span className="inline-flex items-center gap-1"><span className="inline-block w-2.5 h-2.5 rounded-sm" style={{ background: `linear-gradient(135deg, ${C_LI} 50%, ${C_X} 50%)` }} />Both</span>
-          <span className="inline-flex items-center gap-1"><span className="inline-block w-2.5 h-2.5 rounded-sm bg-[#fff5f5] border border-[#FE1B04]" />No post</span>
-          <Legend c={C_UNKNOWN} t="Not verifiable yet" /><Legend c="#F3F4F6" t="Not due" />
+        <div className="flex flex-wrap items-center gap-3 text-[11px] text-gray-600">
+          <Legend c={CELL.collected.bg} t="Posted and collected" /><Legend c={CELL.uncollected.bg} t="Posted, not collected" />
+          <Legend c={CELL.missing.bg} t="Not posted" /><Legend c={CELL.unknown.bg} t="Not collected" />
         </div>
       </div>
       <div className="px-5 py-3 overflow-x-auto">
-        <div className="min-w-[760px]">
-          <div className="grid items-end gap-x-3" style={{ gridTemplateColumns: "210px 1fr 64px" }}>
-            <span />
+        <div className="min-w-[820px]">
+          <div className="grid items-end gap-x-3 pb-1" style={{ gridTemplateColumns: cols }}>
+            <span /><span />
             <div className="grid gap-[3px]" style={{ gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))` }}>
               {days.map((d) => (
-                <span key={d} className={"text-[10px] text-center " + (weekStart(d) ? "text-gray-700 font-semibold" : "text-gray-400")}>
-                  {weekStart(d) || d === days[0] ? shortDate(d) : toD(d).getUTCDate()}
+                <span key={d} className={"text-center leading-tight " + (weekStart(d) ? "text-gray-800 font-semibold" : "text-gray-500")}>
+                  <span className="block text-[9px] uppercase tracking-wide">{dow(d)}</span>
+                  <span className="block text-[11px] gx-num">{toD(d).getUTCDate()}</span>
+                  <span className="block text-[9px] h-[11px] text-gray-400 font-normal">{weekStart(d) || d === days[0] || toD(d).getUTCDate() === 1 ? toD(d).toLocaleDateString("en-US", { month: "short", timeZone: "UTC" }) : ""}</span>
                 </span>
               ))}
             </div>
             <span />
           </div>
-          {rows.map(({ co, states, v, due }) => (
-            <Link key={co.id} href={`/clients/${co.id}`} className="grid items-center gap-x-3 py-1.5 border-t border-gray-50 hover:bg-gray-50 rounded" style={{ gridTemplateColumns: "210px 1fr 64px" }}>
-              <span className="flex items-center gap-2 min-w-0"><Logo co={co} /><span className="text-[13px] font-medium text-gray-900 truncate">{co.name}</span></span>
-              <div className="grid gap-[3px]" style={{ gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))` }}>
-                {days.map((d, k) => {
-                  const st = states[k];
-                  const f = co.posted[d] ?? 0;
-                  let bg = "#F3F4F6", border = "transparent";
-                  if (st === "verified") bg = f === 3 ? `linear-gradient(135deg, ${C_LI} 50%, ${C_X} 50%)` : f === 2 ? C_X : C_LI;
-                  else if (st === "missing") { bg = "#fff5f5"; border = "#FE1B04"; }
-                  else if (st === "unknown") bg = C_UNKNOWN;
-                  const tip = `${shortDate(d)} · ${st === "verified" ? `posted on ${f === 3 ? "LinkedIn and X" : f === 2 ? "X" : "LinkedIn"}` : st === "missing" ? "no post" : st === "unknown" ? "not verifiable yet" : "not due"}`;
-                  return <span key={d} title={tip} className="block h-[18px] rounded-[4px]" style={{ background: bg, border: `1px solid ${border}` }} />;
-                })}
-              </div>
-              <span className="text-right text-xs gx-num font-semibold" style={{ color: due ? pctTone(v / due) : "#9CA3AF" }}>{due ? `${v}/${due}` : "—"}</span>
+          {rows.map(({ co, nets }) => (
+            <Link key={co.id} href={`/clients/${co.id}`} className="grid items-center gap-x-3 gap-y-[3px] py-2 border-t border-gray-100 hover:bg-gray-50 rounded" style={{ gridTemplateColumns: cols }}>
+              <span className="flex items-center gap-2 min-w-0" style={{ gridRow: "span 2" }}><Logo co={co} /><span className="text-[13px] font-medium text-gray-900 truncate">{co.name}</span></span>
+              {nets.map((r) => (
+                <Fragment key={r.n}>
+                  <span className="text-[11px] text-gray-600 truncate" title={r.tracked ? undefined : "No account tracked on this network"}>{NET_LABEL[r.n]}</span>
+                  <div className="grid gap-[3px]" style={{ gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))` }}>
+                    {days.map((d, k) => {
+                      const st = r.cells[k];
+                      return <span key={d} title={`${dow(d)} ${shortDate(d)} · ${NET_LABEL[r.n]} · ${CELL[st].tip}`} className="block h-[16px] rounded-[4px]" style={{ background: CELL[st].bg, border: st === "off" ? "1px dashed #E5E7EB" : "1px solid transparent" }} />;
+                    })}
+                  </div>
+                  <span className="text-right text-xs gx-num font-semibold" style={{ color: r.due ? pctTone(r.posted / r.due) : "#9CA3AF" }}>{r.due ? `${r.posted}/${r.due}` : "—"}</span>
+                </Fragment>
+              ))}
             </Link>
           ))}
         </div>
