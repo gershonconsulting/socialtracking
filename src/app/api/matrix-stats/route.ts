@@ -3,6 +3,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { ClientStatus, ClientType } from "@prisma/client";
 import prisma from "@/lib/db";
 import { attainment, addDays, companyEvidence, toS } from "@/lib/tracking/attainment";
+import { PUBLISH_ONLY_FROM, etDate, loadDeliveries } from "@/lib/published";
+import { ourPostedDays, ourRows } from "@/lib/tracking/our-days";
 
 /**
  * POST /api/matrix-stats — read-only feed for the weekly "Client Platform Matrix"
@@ -20,7 +22,8 @@ import { attainment, addDays, companyEvidence, toS } from "@/lib/tracking/attain
  * A person is matched to a CAMPAIGN / INTERNAL Client of the primary (Gershon) workspace
  * exactly like Social does (company name, suffixes ignored, or work-email domain vs
  * Client.website). For the matched client, Tracking's own rule (lib/tracking/attainment.ts)
- * over the last 30 days: a weekday is verified when a SocialPost exists that day; evidence
+ * over the last 30 days: a weekday is verified when a SocialPost exists that day (from
+ * 2026-12-01: only when Publish delivered a post that day, v0.14.0); evidence
  * date = oldest lastSyncAt of its enabled LinkedIn/X accounts (never read = unknown, not missed).
  * Default objective 5/5 weekdays (per-company objectives from Settings are not applied here).
  * ok   = client ACTIVE and at least one weekday was due (it is being tracked).
@@ -147,20 +150,25 @@ export async function POST(req: NextRequest) {
     const postedDays = new Map<string, Set<string>>();
     const reads = new Map<string, Array<string | null>>();
     if (ids.length) {
-      const [posts, conns] = await Promise.all([
+      const ourLast = etDate(new Date()) > today ? etDate(new Date()) : today;
+      const [posts, deliveries, conns] = await Promise.all([
         prisma.socialPost.findMany({
           where: { clientId: { in: ids }, platform: { in: ["LINKEDIN", "TWITTER"] }, publishedDateLocal: { gte: from, lte: today } },
-          select: { clientId: true, publishedDateLocal: true },
-          distinct: ["clientId", "publishedDateLocal"],
+          select: { clientId: true, platform: true, publishedDateLocal: true, postUrl: true, externalPostId: true },
         }),
+        loadDeliveries(ids, from, ourLast),
         prisma.platformConnection.findMany({
           where: { clientId: { in: ids }, isEnabled: true, platform: { in: ["LINKEDIN", "TWITTER"] } },
           select: { clientId: true, lastSyncAt: true },
         }),
       ]);
-      for (const p of posts) {
-        if (!postedDays.has(p.clientId)) postedDays.set(p.clientId, new Set());
-        postedDays.get(p.clientId)!.add(p.publishedDateLocal);
+      // Every picked client is CAMPAIGN or INTERNAL: from the cut-over only Publish posts make a day count.
+      for (const id of ids) {
+        const mine = posts.filter((p) => p.clientId === id).map((p) => ({ ...p, platform: String(p.platform) }));
+        const all: Record<string, number> = {};
+        for (const p of mine) all[p.publishedDateLocal] = 1;
+        const days = ourLast >= PUBLISH_ONLY_FROM ? ourPostedDays(all, ourRows(id, mine, deliveries, ourLast)) : all;
+        postedDays.set(id, new Set(Object.keys(days)));
       }
       for (const c of conns) {
         if (!reads.has(c.clientId)) reads.set(c.clientId, []);

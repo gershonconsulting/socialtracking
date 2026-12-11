@@ -204,7 +204,7 @@ export default async function SummaryPage({ searchParams }: { searchParams: Prom
           </table>
         </div>
         <div className="px-5 py-3 border-t border-gray-100 text-[11px] text-gray-500 leading-relaxed">
-          A weekday counts once, whatever the number of posts, on LinkedIn or X, from the campaign start. Expected = weekdays × objective/5.
+          A weekday counts once, whatever the number of posts, on LinkedIn or X, from the campaign start. From Dec 1, 2026 only the posts we published through Publish count; what the company posts itself is not our work. Expected = weekdays × objective/5.
           Unknown = no post seen and no account read after that day (stale evidence): it stays in the attainment denominator but is never
           counted as missing. Pending = not due yet. Days are calendar days (UTC), the convention the collectors use.
         </div>

@@ -8,6 +8,14 @@ Merge to `main` here, then run workflow `deploy-siblings.yml` in the **social** 
 → https://socialtracking.gershon.ai. It never runs prisma db push.
 Live check: `GET https://socialtracking.gershon.ai/api/ping` → `version`, `build`.
 
+## v0.14.0 (2026-12-10) — posting objective counts only OUR content (Publish)
+- Olivier 2026-12-10: "the % is over 100 because we count content that the client posts too, not us. Now that we have Publish we should only count OUR content."
+- ✅ `loadBook()` (src/lib/tracking/book.ts): from 2026-12-01, for CAMPAIGN/INTERNAL companies, a weekday counts toward the objective only when Publish delivered a post that day (collected or not yet). Rule in `src/lib/tracking/our-days.ts` (pure; matching = published.ts). Changes the /dashboard ring, per-company %, squares, needs-attention, 12-month chart (December on), "last post", and /summary. Days before Dec 1 keep every collected post.
+- ✅ `/api/matrix-stats` (weekly Client Platform Matrix feed) uses the same rule.
+- Tests: tests/our-days.test.mts 7/7 (+ attainment 10, network-grid 11, our-work-adjust 5, published 9, weekly 6); tsc ✅; next build ✅ (link check included).
+- ❌ Not seen live with real data yet. Expect December % to DROP for companies whose Publish deliveries are missing in ScheduledPost (PhiTech, WALLIX, Amphasys Bioprocessing were red in the v0.12.0 grid).
+- ❌ Reports (weekly, monthly, one-pager) measure POSTS vs target, counting LinkedIn and X separately: a day delivered on both networks = 2 posts against a 5/week target, so those % can still pass 100 with only our content. Not changed; needs Olivier's call (cap at 100, or count days).
+- ❌ `/api/campaigns/monthly` and posting alerts read DailyCompliance (Publish-only since v0.11.0 engine); their fallback "derived" basis still reads every collected post.
 ## v0.13.0 (2026-12-10) — networks we post on, company / personal page, report calendar per network — ❌ not deployed yet
 - Olivier 2026-12-10: PhiTech showed a full red X line although nothing is published for it on X → "1 and 2. We have company pages and personal pages, we should be able to see the difference", then "Same thing for the report" (screenshot of "Your posting days").
 - ✅ Networks we post on (`src/lib/campaigns/networks.ts`, OrgSetting `posting_networks`, no schema change): explicit choice per company on the company page (card "Networks we post on", API `/api/clients/[id]/networks` GET/PUT); with no choice it is automatic = Publish delivered or scheduled on the network in the last 90 days, or a post collected in the last 45 days, else LinkedIn. "Who posted when" only shows the networks we post on.
@@ -15,7 +23,7 @@ Live check: `GET https://socialtracking.gershon.ai/api/ping` → `version`, `bui
 - ✅ Company page / Personal page label under each name in "Who posted when" and on the company page: personal = tracked LinkedIn address is linkedin.com/in/…
 - ✅ Monthly report calendar (e-mail, PDF, web one-pager; `src/lib/reports/monthly/onepage.ts`, `calendar.ts`): one line per network, Monday to Friday only, weekday letter + day number, posted day green, no "both" cell. X line only when X had a post that month. THIS CHANGES WHAT CLIENTS RECEIVE (asked for by Olivier 2026-12-10); a day without a post stays plain grey (positives-only rule kept, no red/orange in client mail).
 - Tests: networks 7, report-calendar 4, network-grid 11 + attainment, weekly-report, published, our-work-adjust all pass; tsc ✅; next build ✅. Sample e-mail and PDF rendered and looked at.
-- ❌ The dashboard objective % and the reports' objective still count a day once for LinkedIn or X; a network switched off only hides its line.
+- The dashboard objective % counts only Publish posts since v0.14.0; a day still counts once for LinkedIn or X, and a network switched off only hides its line.
 - ❌ Weekend posts no longer appear in the report calendar (they still count in the "N days" figure).
 
 ## v0.12.0 (2026-12-10) — "Who posted when": one line per network — MERGED and DEPLOYED ✅ (PR #13, live /api/ping version 0.12.0 build 84)
@@ -26,7 +34,7 @@ Live check: `GET https://socialtracking.gershon.ai/api/ping` → `version`, `bui
 - Tests: tests/network-grid.test.mts 11/11, attainment 10, published 9, our-work-adjust 5; tsc ✅; next build ✅ (link check included).
 - ✅ Seen live 2026-12-10 on /dashboard (signed in): two lines per company, four colours, weekdays only.
 - ❌ Olivier to confirm: from Dec 1 several companies (PhiTech, WALLIX, Amphasys Bioprocessing...) are red on LinkedIn on days where a post WAS collected, because no Publish delivery matches it (Publish-only rule). Either the rule is what he wants in this grid, or those deliveries are missing in ScheduledPost.
-- The other dashboard sections (objective %, squares per company) are unchanged and still count a day once for LinkedIn or X.
+- The other dashboard sections (objective %, squares per company): Publish-only since v0.14.0.
 
 ## v0.11.0 (2026-12-09) — dashboard, activity and compliance use Publish-only — MERGED and DEPLOYED ✅ (PR #12, live /api/ping version 0.11.0 build 81)
 - Olivier 2026-12-09 ("Attainment too"): the dashboard must follow the same rule as the reports.
