@@ -8,6 +8,16 @@ Merge to `main` here, then run workflow `deploy-siblings.yml` in the **social** 
 → https://socialtracking.gershon.ai. It never runs prisma db push.
 Live check: `GET https://socialtracking.gershon.ai/api/ping` → `version`, `build`.
 
+## v0.13.0 (2026-12-10) — networks we post on, company / personal page, report calendar per network — ❌ not deployed yet
+- Olivier 2026-12-10: PhiTech showed a full red X line although nothing is published for it on X → "1 and 2. We have company pages and personal pages, we should be able to see the difference", then "Same thing for the report" (screenshot of "Your posting days").
+- ✅ Networks we post on (`src/lib/campaigns/networks.ts`, OrgSetting `posting_networks`, no schema change): explicit choice per company on the company page (card "Networks we post on", API `/api/clients/[id]/networks` GET/PUT); with no choice it is automatic = Publish delivered or scheduled on the network in the last 90 days, or a post collected in the last 45 days, else LinkedIn. "Who posted when" only shows the networks we post on.
+- ✅ The card also shows what Publish did per network in the last 90 days (delivered, last delivery, scheduled) and the tracked account.
+- ✅ Company page / Personal page label under each name in "Who posted when" and on the company page: personal = tracked LinkedIn address is linkedin.com/in/…
+- ✅ Monthly report calendar (e-mail, PDF, web one-pager; `src/lib/reports/monthly/onepage.ts`, `calendar.ts`): one line per network, Monday to Friday only, weekday letter + day number, posted day green, no "both" cell. X line only when X had a post that month. THIS CHANGES WHAT CLIENTS RECEIVE (asked for by Olivier 2026-12-10); a day without a post stays plain grey (positives-only rule kept, no red/orange in client mail).
+- Tests: networks 7, report-calendar 4, network-grid 11 + attainment, weekly-report, published, our-work-adjust all pass; tsc ✅; next build ✅. Sample e-mail and PDF rendered and looked at.
+- ❌ The dashboard objective % and the reports' objective still count a day once for LinkedIn or X; a network switched off only hides its line.
+- ❌ Weekend posts no longer appear in the report calendar (they still count in the "N days" figure).
+
 ## v0.12.0 (2026-12-10) — "Who posted when": one line per network — MERGED and DEPLOYED ✅ (PR #13, live /api/ping version 0.12.0 build 84)
 - Olivier 2026-12-10: "two lines per company, one for LinkedIn and one for Twitter. Both in the same line is confusing. Green posted and collected, Orange posted not collected, Red not posted, Grey not collected. Place the days and remove the Saturdays and Sundays."
 - ✅ Dashboard grid (PostingCalendar in `src/components/tracking/dashboard-client.tsx`): each company has a LinkedIn line and an X (Twitter) line, each with its own count; header shows weekday + day number + month; Monday to Friday only.

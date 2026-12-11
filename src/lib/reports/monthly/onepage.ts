@@ -8,6 +8,11 @@
  * measured against their posting objective, no followers). So the calendar
  * here shows the days WITH a post; a day without one is plain grey, never red.
  *
+ * v0.13.0 (Olivier, 2026-12-10, "same thing for the report"): the calendar has one
+ * line per network (LinkedIn, X) instead of one mixed line, shows Monday to Friday
+ * only, and names each day (weekday letter + day of month). A posted day is green.
+ * The X line appears only when there was a post on X that month.
+ *
  * Two outputs from one view: email HTML (tables + inline styles only — Gmail /
  * Outlook safe) and a ONE-page Letter PDF (pdf-writer.ts, every string clipped).
  */
@@ -15,6 +20,8 @@ import { MrPdf, strWidth as W, type RGB } from "./pdf-writer";
 import type { CategoryModel, CompanyModel, CompanyMonth, MonthWindow, ReportPost, Tile } from "./model";
 import { clipText } from "./model";
 import { siteUrl } from "@/lib/site";
+import { calendarDays, calendarLines, dayLetter } from "./calendar";
+export { calendarDays, calendarLines, dayLetter };
 
 export const RED = "#FE1B04", RED_DARK = "#d11200", TINT = "#fff5f5", INK = "#1d1d1f", MUT = "#6b7280",
   RULE = "#e5e7eb", GOOD = "#16a34a", LI = "#0A66C2", X = "#15171C", EMPTY = "#eef0f3", OFF = "#f7f7f8";
@@ -112,8 +119,6 @@ const weekend = (v: OnePageView, day: number) => {
   const d = new Date(Date.UTC(v.calendar.year, v.calendar.month, day)).getUTCDay();
   return d === 0 || d === 6;
 };
-const cellColor = (v: OnePageView, f: number, day: number) =>
-  f === 1 ? LI : f === 2 ? X : f === 3 ? LI : weekend(v, day) ? OFF : EMPTY;
 
 // ── Email HTML ───────────────────────────────────────────────────────────────
 const esc = (s: unknown) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -137,13 +142,18 @@ export function onePageHtml(v: OnePageView, subject: string, note?: string): str
     <td style="padding:10px 12px;"><div style="font-size:12px;color:${INK};line-height:1.4;">${p.url ? `<a href="${esc(p.url)}" style="color:${INK};text-decoration:none;">${esc(clipText(p.text, 120) || "Image or video post")}</a>` : esc(clipText(p.text, 120) || "Image or video post")}</div>
       <div style="font-size:11px;color:${MUT};margin-top:4px;"><b style="color:${INK};">${fmt(p.eng)}</b> engagements · ${esc(p.company)} · ${esc(p.net)} · ${esc(p.date)}</div></td></tr></table></td></tr>`).join("");
 
-  const dim = v.calendar.dim;
-  const head = Array.from({ length: dim }, (_, i) => `<td align="center" style="font-size:8px;color:${weekend(v, i + 1) ? "#c0c4cc" : MUT};padding:0 0 3px;">${i + 1}</td>`).join("");
-  const calRows = v.calendar.rows.map((r) => `<tr>
-    <td style="padding:5px 8px 5px 0;border-top:1px solid #f0f0f0;width:150px;"><div style="font-size:12px;font-weight:700;color:${INK};">${esc(clipText(r.name, 24))}</div><div style="font-size:10px;color:${MUT};">${esc(r.sub)}</div></td>
-    ${r.days.map((f, i) => `<td style="padding:5px 1px;border-top:1px solid #f0f0f0;"><div style="height:13px;background:${cellColor(v, f, i + 1)};border-radius:3px;${f === 3 ? `border-bottom:4px solid ${X};height:9px;` : ""}"></div></td>`).join("")}
-    <td align="right" style="padding:5px 0 5px 8px;border-top:1px solid #f0f0f0;font-size:13px;font-weight:800;color:${r.good ? GOOD : INK};white-space:nowrap;">${esc(r.value)}</td></tr>`).join("");
-  const legend = `<span style="display:inline-block;width:9px;height:9px;background:${LI};border-radius:2px;"></span> LinkedIn &nbsp; <span style="display:inline-block;width:9px;height:9px;background:${X};border-radius:2px;"></span> X &nbsp; <span style="display:inline-block;width:9px;height:5px;background:${LI};border-bottom:4px solid ${X};border-radius:2px;"></span> both`;
+  const wd = calendarDays(v);
+  const head = wd.map((d) => `<td align="center" style="font-size:8px;line-height:1.25;color:${MUT};padding:0 0 3px;"><span style="color:#9aa0aa;">${dayLetter(v, d)}</span><br><b style="color:${INK};font-weight:600;">${d}</b></td>`).join("");
+  const top1 = "border-top:1px solid #f0f0f0;";
+  const calRows = v.calendar.rows.map((r) => {
+    const lines = calendarLines(r);
+    return lines.map((ln, k) => `<tr>
+    ${k === 0 ? `<td rowspan="${lines.length}" style="padding:5px 8px 5px 0;${top1}width:150px;"><div style="font-size:12px;font-weight:700;color:${INK};">${esc(clipText(r.name, 24))}</div><div style="font-size:10px;color:${MUT};">${esc(r.sub)}</div></td>` : ""}
+    <td style="padding:${k === 0 ? 5 : 0}px 4px ${k === lines.length - 1 ? 5 : 2}px 0;${k === 0 ? top1 : ""}width:44px;font-size:9px;color:${MUT};white-space:nowrap;">${ln.label}</td>
+    ${wd.map((d) => `<td style="padding:${k === 0 ? 5 : 0}px 1px ${k === lines.length - 1 ? 5 : 2}px;${k === 0 ? top1 : ""}"><div style="height:11px;background:${(r.days[d - 1] & ln.bit) ? GOOD : EMPTY};border-radius:3px;"></div></td>`).join("")}
+    ${k === 0 ? `<td rowspan="${lines.length}" align="right" style="padding:5px 0 5px 8px;${top1}font-size:13px;font-weight:800;color:${r.good ? GOOD : INK};white-space:nowrap;">${esc(r.value)}</td>` : ""}</tr>`).join("");
+  }).join("");
+  const legend = `<span style="display:inline-block;width:9px;height:9px;background:${GOOD};border-radius:2px;"></span> day with a post &nbsp;·&nbsp; Monday to Friday`;
 
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(subject)}</title></head>
 <body style="margin:0;padding:0;background:#f3f2ee;${F};color:${INK};">
@@ -167,7 +177,7 @@ export function onePageHtml(v: OnePageView, subject: string, note?: string): str
    <td valign="top" width="54%">${v.top.length ? `${h2("Best posts")}<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${top}</table>` : ""}</td>
   </tr></table></td></tr>
  ${v.calendar.rows.length ? `<tr><td style="padding:16px 28px 8px;">${h2(v.calendar.title)}
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="table-layout:fixed;border-collapse:collapse;"><tr><td style="width:150px;"></td>${head}<td style="width:56px;"></td></tr>${calRows}</table>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="table-layout:fixed;border-collapse:collapse;"><tr><td style="width:150px;"></td><td style="width:44px;"></td>${head}<td style="width:56px;"></td></tr>${calRows}</table>
   <div style="font-size:10px;color:${MUT};margin-top:8px;">${legend}</div></td></tr>` : ""}
  ${v.posts && v.posts.length ? `<tr><td style="padding:16px 28px 0;">${h2(`Everything published (${v.posts.length})`)}
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">${v.posts.slice(0, 40).map((p) => `<tr>
@@ -284,9 +294,12 @@ export function onePagePdf(v: OnePageView): MrPdf {
     p.line(M, y + 4, PW - M, P.RULE, 0.6);
     y -= 14;
     pdfH2(p, M, y, v.calendar.title);
-    const NW = 150, VW = 44, dim = v.calendar.dim, gw = (CW - NW - VW) / dim;
-    y -= 14;
-    for (let d = 1; d <= dim; d++) p.ctext(M + NW + (d - 0.5) * gw, y, String(d), 5.6, false, weekend(v, d) ? P.RULE : P.MUT);
+    const wd = calendarDays(v);
+    const NW = 128, LW = 30, VW = 44, gw = (CW - NW - LW - VW) / Math.max(1, wd.length), GX = M + NW + LW;
+    y -= 12;
+    wd.forEach((d, i) => p.ctext(GX + (i + 0.5) * gw, y, dayLetter(v, d), 5, false, P.MUT));
+    y -= 7;
+    wd.forEach((d, i) => p.ctext(GX + (i + 0.5) * gw, y, String(d), 5.8, false, P.INK));
     const footRoom = M + 44 + (v.extra ? 18 + 24 * Math.min(2, v.extra.items.length) : 0);
     const rh = Math.max(13, Math.min(24, (y - 8 - footRoom) / Math.max(1, rows.length)));
     let shown = 0;
@@ -296,21 +309,20 @@ export function onePagePdf(v: OnePageView): MrPdf {
       p.line(M, y + rh - 1, PW - M, hex("#f0f0f0"), 0.4);
       p.text(M, y + rh / 2 + 0.5, clip(r.name, 8, true, NW - 8), 8, true, P.INK);
       if (rh >= 17) p.text(M, y + rh / 2 - 8, clip(r.sub, 6.2, false, NW - 8), 6.2, false, P.MUT);
-      r.days.forEach((f, i) => {
-        const x = M + NW + i * gw + 0.8, w = gw - 1.6, ch = Math.min(10, rh - 5), cy = y + (rh - ch) / 2;
-        const col = f === 1 ? P.LI : f === 2 ? P.X : f === 3 ? P.LI : weekend(v, i + 1) ? P.OFF : P.EMPTY;
-        p.rect(x, cy, w, ch, col);
-        if (f === 3) p.rect(x, cy, w, ch * 0.4, P.X);
+      const lines = calendarLines(r);
+      const gap = 1.6, ch = Math.min(8, (rh - 4 - gap * (lines.length - 1)) / lines.length);
+      const blockH = ch * lines.length + gap * (lines.length - 1);
+      lines.forEach((ln, k) => {
+        const cy = y + (rh + blockH) / 2 - ch - k * (ch + gap);
+        p.text(M + NW, cy + ch / 2 - 2, ln.label, 5.4, false, P.MUT);
+        wd.forEach((d, i) => p.rect(GX + i * gw + 0.8, cy, gw - 1.6, ch, (r.days[d - 1] & ln.bit) ? P.GOOD : P.EMPTY));
       });
       p.rtext(PW - M, y + rh / 2 - 2, clip(r.value, 9, true, VW - 4), 9, true, r.good ? P.GOOD : P.INK);
       shown++;
     }
     y -= 12;
     if (shown < rows.length) { p.text(M, y, `+ ${rows.length - shown} more companies in the email report`, 6.6, false, P.MUT); y -= 10; }
-    const lg = [[P.LI, "LinkedIn"], [P.X, "X"]] as const;
-    let lx = M;
-    for (const [c, t] of lg) { p.rect(lx, y, 7, 7, c); p.text(lx + 10, y + 1, t, 6.6, false, P.MUT); lx += 16 + W(t, false, 6.6) + 10; }
-    p.rect(lx, y, 7, 7, P.LI); p.rect(lx, y, 7, 2.8, P.X); p.text(lx + 10, y + 1, "both", 6.6, false, P.MUT);
+    p.rect(M, y, 7, 7, P.GOOD); p.text(M + 10, y + 1, "day with a post  ·  Monday to Friday", 6.6, false, P.MUT);
     y -= 8;
   }
 

@@ -22,7 +22,8 @@ import { readEvidence, type Evidence } from "@/lib/extension/evidence";
 import { addDays, companyEvidence, DEFAULT_PER_WEEK, toS } from "@/lib/tracking/attainment";
 import { loadDeliveries, type DeliveryRow } from "@/lib/published";
 import { buildNetFlags } from "@/lib/tracking/network-grid-build";
-import type { CollectedRow, NetFlags } from "@/lib/tracking/network-grid";
+import { F_COLLECTED, pageKind, type CollectedRow, type Net, type NetFlags, type PageKind } from "@/lib/tracking/network-grid";
+import { emptyPublish, loadPublishFacts, readNetworkChoices, resolveServed, type PublishByNet } from "@/lib/campaigns/networks";
 
 /** Days of per-network detail kept for the "Who posted when" grid (20 weekdays + margin). */
 const GRID_DAYS = 45;
@@ -58,6 +59,13 @@ export interface BookCompany {
   posted: Record<string, number>;
   /** Last GRID_DAYS days per network: collected / delivered by Publish / delivery collected (network-grid.ts). */
   grid: NetFlags;
+  /** Company page or personal page, from the tracked LinkedIn address. */
+  pageKind: PageKind;
+  /** Networks we post on for this company (lib/campaigns/networks.ts) and whether that was chosen or automatic. */
+  served: Net[];
+  servedSource: "set" | "auto";
+  /** Publish, last 90 days per network: posts delivered, posts scheduled, last delivery. */
+  publish: PublishByNet;
 }
 
 export interface Book {
@@ -120,6 +128,10 @@ export async function loadBook(): Promise<Book> {
     }).catch(() => [] as Array<CollectedRow & { clientId: string }>),
     loadDeliveries(ids, gridFrom, today, gridFrom).catch(() => [] as DeliveryRow[]),
   ]);
+  const [publishM, choices] = await Promise.all([
+    loadPublishFacts(ids, now).catch(() => new Map<string, PublishByNet>()),
+    orgId ? readNetworkChoices(orgId).catch(() => ({}) as Record<string, Net[]>) : Promise.resolve({} as Record<string, Net[]>),
+  ]);
   const gridM = new Map<string, NetFlags>();
   for (const id of ids) {
     gridM.set(id, buildNetFlags(
@@ -160,6 +172,10 @@ export async function loadBook(): Promise<Book> {
     const ev = companyEvidence(accounts.map((a) => a.lastGood));
     const lp = lastM.get(c.id);
     const first = firstDay.get(c.id);
+    const grid = gridM.get(c.id) ?? { LINKEDIN: {}, TWITTER: {} };
+    const publish = publishM.get(c.id) ?? emptyPublish();
+    const has = (n: Net) => Object.values(grid[n]).some((f) => (f & F_COLLECTED) !== 0);
+    const served = resolveServed(choices[c.id], publish, { LINKEDIN: has("LINKEDIN"), TWITTER: has("TWITTER") });
     return {
       id: c.id,
       name: c.name,
@@ -172,7 +188,11 @@ export async function loadBook(): Promise<Book> {
       evidenceDate: ev.date,
       lastPost: lp ? { date: lp.d, url: lp.url, platform: lp.platform } : null,
       posted: postedM.get(c.id) ?? {},
-      grid: gridM.get(c.id) ?? { LINKEDIN: {}, TWITTER: {} },
+      grid,
+      pageKind: pageKind(accounts.filter((a) => a.platform === "LINKEDIN").map((a) => a.url)),
+      served: served.nets,
+      servedSource: served.source,
+      publish,
     };
   });
 
