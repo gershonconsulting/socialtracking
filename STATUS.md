@@ -8,13 +8,15 @@ Merge to `main` here, then run workflow `deploy-siblings.yml` in the **social** 
 → https://socialtracking.gershon.ai. It never runs prisma db push.
 Live check: `GET https://socialtracking.gershon.ai/api/ping` → `version`, `build`.
 
-## v0.12.0 (2026-12-10) — "Who posted when": one line per network — ❌ PR open, not deployed yet
+## v0.12.0 (2026-12-10) — "Who posted when": one line per network — MERGED and DEPLOYED ✅ (PR #13, live /api/ping version 0.12.0 build 84)
 - Olivier 2026-12-10: "two lines per company, one for LinkedIn and one for Twitter. Both in the same line is confusing. Green posted and collected, Orange posted not collected, Red not posted, Grey not collected. Place the days and remove the Saturdays and Sundays."
 - ✅ Dashboard grid (PostingCalendar in `src/components/tracking/dashboard-client.tsx`): each company has a LinkedIn line and an X (Twitter) line, each with its own count; header shows weekday + day number + month; Monday to Friday only.
 - ✅ Rules in `src/lib/tracking/network-grid.ts` (browser-safe) and `network-grid-build.ts` (server): green = Publish delivered and a post was collected (same id, or a post collected that day on that network); orange = Publish delivered, nothing collected; red = not posted and that network's account was read after the day; grey = not posted as far as we know and the account was not read after the day (or no account tracked). From 2026-12-01 a post the company made itself is not ours (red); before, any collected post is green.
 - ✅ Data: `loadBook()` adds `grid` per company (last 45 days of collected posts + Publish deliveries, bounded query).
 - Tests: tests/network-grid.test.mts 11/11, attainment 10, published 9, our-work-adjust 5; tsc ✅; next build ✅ (link check included).
-- ❌ Not seen on the live dashboard with real data yet. The other dashboard sections (objective %, squares per company) are unchanged and still count a day once for LinkedIn or X.
+- ✅ Seen live 2026-12-10 on /dashboard (signed in): two lines per company, four colours, weekdays only.
+- ❌ Olivier to confirm: from Dec 1 several companies (PhiTech, WALLIX, Amphasys Bioprocessing...) are red on LinkedIn on days where a post WAS collected, because no Publish delivery matches it (Publish-only rule). Either the rule is what he wants in this grid, or those deliveries are missing in ScheduledPost.
+- The other dashboard sections (objective %, squares per company) are unchanged and still count a day once for LinkedIn or X.
 
 ## v0.11.0 (2026-12-09) — dashboard, activity and compliance use Publish-only — MERGED and DEPLOYED ✅ (PR #12, live /api/ping version 0.11.0 build 81)
 - Olivier 2026-12-09 ("Attainment too"): the dashboard must follow the same rule as the reports.
