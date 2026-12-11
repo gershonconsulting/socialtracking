@@ -20,7 +20,8 @@ import { getCurrentOrgId } from "@/lib/scoped-db";
 import { objectivesFor } from "@/lib/campaigns/objectives";
 import { readEvidence, type Evidence } from "@/lib/extension/evidence";
 import { addDays, companyEvidence, DEFAULT_PER_WEEK, toS } from "@/lib/tracking/attainment";
-import { loadDeliveries, type DeliveryRow } from "@/lib/published";
+import { PUBLISH_ONLY_FROM, etDate, isOurWork, loadDeliveries, type DeliveryRow } from "@/lib/published";
+import { lastOurRow, ourPostedDays, ourRows, type DayPostRow } from "@/lib/tracking/our-days";
 import { buildNetFlags } from "@/lib/tracking/network-grid-build";
 import { F_COLLECTED, pageKind, type CollectedRow, type Net, type NetFlags, type PageKind } from "@/lib/tracking/network-grid";
 import { emptyPublish, loadPublishFacts, readNetworkChoices, resolveServed, type PublishByNet } from "@/lib/campaigns/networks";
@@ -55,7 +56,10 @@ export interface BookCompany {
   evidenceAt: string | null;
   evidenceDate: string | null;
   lastPost: { date: string; url: string | null; platform: string } | null;
-  /** Posting weekdays, all time: "YYYY-MM-DD" → 1 LinkedIn, 2 X, 3 both. */
+  /**
+   * Posting weekdays, all time: "YYYY-MM-DD" → 1 LinkedIn, 2 X, 3 both. From PUBLISH_ONLY_FROM a
+   * CAMPAIGN/INTERNAL company's day counts only when Publish delivered a post (our-days.ts).
+   */
   posted: Record<string, number>;
   /** Last GRID_DAYS days per network: collected / delivered by Publish / delivery collected (network-grid.ts). */
   grid: NetFlags;
@@ -132,6 +136,28 @@ export async function loadBook(): Promise<Book> {
     loadPublishFacts(ids, now).catch(() => new Map<string, PublishByNet>()),
     orgId ? readNetworkChoices(orgId).catch(() => ({}) as Record<string, Net[]>) : Promise.resolve({} as Record<string, Net[]>),
   ]);
+  // Publish-only objective (v0.14.0): from the cut-over, only OUR posts make a day count.
+  const gated = clients.filter((c) => isOurWork(c.clientType)).map((c) => c.id);
+  const ourLast = etDate(now) > today ? etDate(now) : today;
+  const publishOnly = gated.length > 0 && ourLast >= PUBLISH_ONLY_FROM;
+  const [cutRows, cutDeliveries, lastBefore] = publishOnly
+    ? await Promise.all([
+        prisma.socialPost.findMany({
+          where: { clientId: { in: gated }, platform: { in: ["LINKEDIN", "TWITTER"] }, publishedDateLocal: { gte: PUBLISH_ONLY_FROM } },
+          select: { clientId: true, platform: true, publishedDateLocal: true, postUrl: true, externalPostId: true },
+        }).then((r) => r.map((p) => ({ ...p, platform: String(p.platform) })) as DayPostRow[]),
+        loadDeliveries(gated, PUBLISH_ONLY_FROM, ourLast),
+        prisma.$queryRaw<LastRow[]>`
+          SELECT DISTINCT ON ("clientId") "clientId", "publishedDateLocal" AS d, "postUrl" AS url, platform::text AS platform
+          FROM social_posts
+          WHERE "clientId" = ANY(${gated}) AND platform::text IN ('LINKEDIN','TWITTER')
+            AND "publishedDateLocal" < ${PUBLISH_ONLY_FROM}
+          ORDER BY "clientId", "publishedAtUtc" DESC`,
+      ])
+    : [[] as DayPostRow[], [] as DeliveryRow[], [] as LastRow[]];
+  const gatedSet = new Set(publishOnly ? gated : []);
+  const lastBeforeM = new Map(lastBefore.map((r) => [r.clientId, r]));
+
   const gridM = new Map<string, NetFlags>();
   for (const id of ids) {
     gridM.set(id, buildNetFlags(
@@ -170,12 +196,19 @@ export async function loadBook(): Promise<Book> {
       })
       .sort((a, b) => a.platform.localeCompare(b.platform));
     const ev = companyEvidence(accounts.map((a) => a.lastGood));
-    const lp = lastM.get(c.id);
     const first = firstDay.get(c.id);
     const grid = gridM.get(c.id) ?? { LINKEDIN: {}, TWITTER: {} };
     const publish = publishM.get(c.id) ?? emptyPublish();
     const has = (n: Net) => Object.values(grid[n]).some((f) => (f & F_COLLECTED) !== 0);
     const served = resolveServed(choices[c.id], publish, { LINKEDIN: has("LINKEDIN"), TWITTER: has("TWITTER") });
+    let lp = lastM.get(c.id);
+    let posted = postedM.get(c.id) ?? {};
+    if (gatedSet.has(c.id)) {
+      const ours = ourRows(c.id, cutRows, cutDeliveries, ourLast);
+      posted = ourPostedDays(posted, ours);
+      const lo = lastOurRow(ours);
+      lp = lo ? { clientId: c.id, d: lo.publishedDateLocal, url: lo.postUrl, platform: lo.platform } : lastBeforeM.get(c.id);
+    }
     return {
       id: c.id,
       name: c.name,
@@ -187,7 +220,7 @@ export async function loadBook(): Promise<Book> {
       evidenceAt: ev.at,
       evidenceDate: ev.date,
       lastPost: lp ? { date: lp.d, url: lp.url, platform: lp.platform } : null,
-      posted: postedM.get(c.id) ?? {},
+      posted,
       grid,
       pageKind: pageKind(accounts.filter((a) => a.platform === "LINKEDIN").map((a) => a.url)),
       served: served.nets,

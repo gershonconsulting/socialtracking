@@ -402,7 +402,7 @@ function TrackingDashboardView({ data }: { data: TrackingDashData }) {
       {/* v0.5.0 — one framed card per client: Green ≥ 100% of objective, Orange 50–99%, Red < 50% */}
       <ClientFrames
         title="Clients — posting objective"
-        subtitle={`${windowLabel}: verified posting days vs days due. Green = on target · Orange = 50–99% · Red = under 50%`}
+        subtitle={`${windowLabel}: verified posting days vs days due (from Dec 1, 2026: only posts we published through Publish). Green = on target · Orange = 50–99% · Red = under 50%`}
         items={companies.map((co, i) => {
           const a = coverage.cur[i];
           return {
@@ -494,7 +494,7 @@ function TrackingDashboardView({ data }: { data: TrackingDashData }) {
       {/* 1 — Objective tracker */}
       <section className="gx-card overflow-hidden">
         <SectionHead n={1} title="Posting objective — weekdays with a post vs weekdays due"
-          sub={`${windowLabel} · since each campaign start · furthest from 100% first · a day counts once, LinkedIn or X · grey = not verifiable yet (evidence not fresh)`} />
+          sub={`${windowLabel} · since each campaign start · furthest from 100% first · a day counts once, LinkedIn or X · from Dec 1, 2026 only our posts (Publish) count · grey = not verifiable yet (evidence not fresh)`} />
         <div className="grid lg:grid-cols-5">
           <div className="lg:col-span-3 overflow-x-auto">
             <table className="w-full text-sm min-w-[720px]">
