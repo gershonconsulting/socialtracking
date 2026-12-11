@@ -10,6 +10,8 @@
 import Link from "next/link";
 import { ArrowLeft, CheckCircle2, ExternalLink, FileDown, Printer } from "lucide-react";
 import type { OnePageView } from "@/lib/reports/monthly/onepage";
+import { calendarDays, calendarLines, dayLetter } from "@/lib/reports/monthly/calendar";
+import { Fragment } from "react";
 import type { ReportPost } from "@/lib/reports/monthly/model";
 
 const RED = "#FE1B04", RED_DARK = "#d11200", TINT = "#fff5f5", INK = "#1d1d1f", LI = "#0A66C2", X = "#15171C", GOOD = "#16a34a";
@@ -22,7 +24,6 @@ export function ClientOnePager({ view, month, months, companyId, companies, logo
   companies: Array<{ id: string; name: string }>; logoUrl: string | null; pdfHref: string; recipients: string[]; inProgress: boolean;
 }) {
   const q = (m: string, c = companyId) => `/onepager?company=${c}&month=${m}`;
-  const weekend = (d: number) => { const w = new Date(Date.UTC(view.calendar.year, view.calendar.month, d)).getUTCDay(); return w === 0 || w === 6; };
   const row = view.calendar.rows[0];
   const posts = view.posts ?? [];
   return (
@@ -101,17 +102,26 @@ export function ClientOnePager({ view, month, months, companyId, companies, logo
             <div className="flex items-end justify-between">
               <H2>{view.calendar.title}</H2>
               <div className="flex items-center gap-3 text-[11px] text-gray-500">
-                <Lg c={LI} t="LinkedIn" /><Lg c={X} t="X" /><Lg c={`linear-gradient(180deg, ${LI} 58%, ${X} 58%)`} t="Both" />
+                <Lg c="#16a34a" t="Day with a post" /><span>Monday to Friday</span>
                 <span className="font-semibold text-gray-700">{row.value} · {row.sub}</span>
               </div>
             </div>
-            <div className="mt-3 grid gap-[4px]" style={{ gridTemplateColumns: `repeat(${view.calendar.dim}, minmax(0, 1fr))` }}>
-              {row.days.map((f, i) => (
-                <div key={i} className="flex flex-col items-center gap-1">
-                  <span className="block w-full aspect-square rounded-[5px]" title={`${i + 1}`}
-                    style={{ background: f === 1 ? LI : f === 2 ? X : f === 3 ? `linear-gradient(180deg, ${LI} 58%, ${X} 58%)` : weekend(i + 1) ? "#f7f7f8" : "#eef0f3" }} />
-                  <span className={"text-[10px] tabular-nums " + (weekend(i + 1) ? "text-gray-300" : "text-gray-500")}>{i + 1}</span>
-                </div>
+            <div className="mt-3 grid items-center gap-x-2 gap-y-[5px]" style={{ gridTemplateColumns: `64px repeat(${calendarDays(view).length}, minmax(0, 1fr))` }}>
+              <span />
+              {calendarDays(view).map((d) => (
+                <span key={d} className="text-center leading-tight">
+                  <span className="block text-[9px] text-gray-400">{dayLetter(view, d)}</span>
+                  <span className="block text-[11px] tabular-nums text-gray-700">{d}</span>
+                </span>
+              ))}
+              {calendarLines(row).map((ln) => (
+                <Fragment key={ln.label}>
+                  <span className="text-[11px] text-gray-600">{ln.label}</span>
+                  {calendarDays(view).map((d) => (
+                    <span key={d} className="block h-[18px] rounded-[5px]" title={`${ln.label} · ${d}`}
+                      style={{ background: (row.days[d - 1] & ln.bit) ? "#16a34a" : "#eef0f3" }} />
+                  ))}
+                </Fragment>
               ))}
             </div>
           </section>

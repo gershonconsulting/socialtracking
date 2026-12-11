@@ -74,3 +74,17 @@ export function netRow(flags: Record<string, number> | undefined, days: string[]
   const posted = cells.filter((c) => c === "collected" || c === "uncollected").length;
   return { cells, posted, due: cells.filter((c) => c !== "off").length };
 }
+
+export type PageKind = "company" | "personal";
+
+/**
+ * Company page or personal page (v0.13.0, Olivier 2026-12-10: "we have company pages and
+ * personal pages, we should be able to see the difference"). Read from the tracked LinkedIn
+ * address: linkedin.com/in/… is a person; /company/, /showcase/ and /school/ are pages. A
+ * company with no LinkedIn address is treated as a company page.
+ */
+export function pageKind(linkedinUrls: Array<string | null | undefined>): PageKind {
+  const urls = linkedinUrls.filter((u): u is string => !!u).map((u) => u.toLowerCase());
+  if (urls.some((u) => /linkedin\.com\/(company|showcase|school)\//.test(u))) return "company";
+  return urls.some((u) => /linkedin\.com\/in\//.test(u)) ? "personal" : "company";
+}

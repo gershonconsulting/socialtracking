@@ -25,6 +25,7 @@ import { CampaignDateEditor } from "@/components/clients/campaign-date-editor";
 import { ConnectionUrlEditor } from "@/components/clients/connection-url-editor";
 import { PlatformIcon } from "@/components/ui/platform-icon";
 import { RelatedPeople } from "@/components/clients/related-people";
+import { PostingNetworks } from "@/components/clients/posting-networks";
 import { COLLECTED_NETWORKS, NEXT_STEP, VERDICT_META, daysSinceDate, judge, lastPostLabel } from "@/lib/verdict";
 
 const PLATFORM_LABELS_MAP: Record<string, string> = {
@@ -388,6 +389,9 @@ export function ClientDetailPageClient({ clientId }: { clientId: string }) {
           </div>
         </div>
       </div>
+
+      {/* v0.13.0: which networks we post on for this company + what Publish did on each */}
+      <PostingNetworks clientId={client.id} />
 
       {/* v0.9.0: the people tracked with this company (their own LinkedIn / X) */}
       <RelatedPeople clientId={client.id} />

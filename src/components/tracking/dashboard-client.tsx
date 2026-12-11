@@ -24,7 +24,7 @@ import { matchesCategory, useViewFilters } from "@/lib/view-filters";
 import Link from "next/link";
 import {
   CheckCircle2, XCircle, ArrowUpRight, ArrowDownRight, Minus, AlertTriangle, Clock,
-  Heart, MessageCircle, Repeat2, Eye, ExternalLink, HelpCircle, Newspaper,
+  Heart, MessageCircle, Repeat2, Eye, ExternalLink, HelpCircle, Newspaper, Building2, UserRound,
 } from "lucide-react";
 import type { TrackingDashData } from "./dashboard-data";
 import type { BookCompany } from "@/lib/tracking/book";
@@ -1079,7 +1079,8 @@ function PostingCalendar({ companies, today }: { companies: BookCompany[]; today
   const cols = "190px 84px 1fr 52px";
   const rows = companies
     .map((co) => {
-      const nets = NETS.map((n) => {
+      const served = co.served?.length ? co.served : NETS;
+      const nets = NETS.filter((n) => served.includes(n)).map((n) => {
         const accounts = co.accounts.filter((a) => a.platform === n);
         const ev = companyEvidence(accounts.map((a) => a.lastGood)).date;
         return { n, tracked: accounts.length > 0, ...netRow(co.grid?.[n], days, { campaignStart: co.campaignStart, evidenceDate: ev }) };
@@ -1093,7 +1094,7 @@ function PostingCalendar({ companies, today }: { companies: BookCompany[]; today
       <div className="px-5 py-4 border-b border-gray-100 flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-[15px] font-semibold text-gray-900">Who posted when — last 4 weeks</h2>
-          <p className="text-xs text-gray-500 mt-0.5">One line per network · one square per weekday (no Saturdays or Sundays) · furthest behind first</p>
+          <p className="text-xs text-gray-500 mt-0.5">One line per network we post on · one square per weekday (no Saturdays or Sundays) · furthest behind first · networks are set on each company&apos;s page</p>
         </div>
         <div className="flex flex-wrap items-center gap-3 text-[11px] text-gray-600">
           <Legend c={CELL.collected.bg} t="Posted and collected" /><Legend c={CELL.uncollected.bg} t="Posted, not collected" />
@@ -1117,7 +1118,16 @@ function PostingCalendar({ companies, today }: { companies: BookCompany[]; today
           </div>
           {rows.map(({ co, nets }) => (
             <Link key={co.id} href={`/clients/${co.id}`} className="grid items-center gap-x-3 gap-y-[3px] py-2 border-t border-gray-100 hover:bg-gray-50 rounded" style={{ gridTemplateColumns: cols }}>
-              <span className="flex items-center gap-2 min-w-0" style={{ gridRow: "span 2" }}><Logo co={co} /><span className="text-[13px] font-medium text-gray-900 truncate">{co.name}</span></span>
+              <span className="flex items-center gap-2 min-w-0" style={{ gridRow: `span ${nets.length}` }}>
+                <Logo co={co} />
+                <span className="min-w-0">
+                  <span className="block text-[13px] font-medium text-gray-900 truncate">{co.name}</span>
+                  <span className={"inline-flex items-center gap-1 text-[10px] font-medium " + (co.pageKind === "personal" ? "text-[#7C3AED]" : "text-gray-500")}>
+                    {co.pageKind === "personal" ? <UserRound className="w-3 h-3" /> : <Building2 className="w-3 h-3" />}
+                    {co.pageKind === "personal" ? "Personal page" : "Company page"}
+                  </span>
+                </span>
+              </span>
               {nets.map((r) => (
                 <Fragment key={r.n}>
                   <span className="text-[11px] text-gray-600 truncate" title={r.tracked ? undefined : "No account tracked on this network"}>{NET_LABEL[r.n]}</span>
