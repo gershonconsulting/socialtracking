@@ -1,12 +1,19 @@
 # socialtracking status
 
-Last updated: 2026-12-10
+Last updated: 2026-12-24
 
 ## Deploy route
 Merge to `main` here, then run workflow `deploy-siblings.yml` in the **social** repo on branch `deploy/socialtracking`
 (workflow_dispatch or a push to that branch). It builds socialtracking@main and deploys Cloudflare Pages `gershon-socialtracking`
 → https://socialtracking.gershon.ai. It never runs prisma db push.
 Live check: `GET https://socialtracking.gershon.ai/api/ping` → `version`, `build`.
+
+## v0.14.1 — Next.js security upgrade + tests gate the deploy (2026-12-24)
+- ✅ next / eslint-config-next 15.0.3 -> 15.5.31, next-auth 4.24.11 -> 4.24.15, plain `npm audit fix`. No schema change, no feature change.
+- `overrides`: @cloudflare/next-on-pages caps Next at 15.5.2; the override lets the deploy's `npm ci` accept 15.5.31. wrangler pinned to 4.81.1 (already locked): newer 4.x refuses Node 20, which the deploy uses.
+- ✅ `npm test` (scripts/run-tests.mjs): 64 tests; remote-collect* skipped (needs a database). It runs as `prebuild`, so a failing test stops the deploy build in the social repo (checked: exit 1). New .github/workflows/ci.yml for PRs and main.
+- Checked on Node 20 from a clean copy: npm ci, tsc, tests, next-on-pages build; served locally: /dashboard -> /login, /api/clients 401 without a real session, /login renders.
+- ❌ Merge, then deploy from the social repo (branch deploy/socialtracking). ❌ Left: jspdf 2 -> 4 and jspdf-autotable 3 -> 5 (major), build-tool advisories with no fix.
 
 ## v0.14.0 (2026-12-10) — posting objective counts only OUR content (Publish)
 - Olivier 2026-12-10: "the % is over 100 because we count content that the client posts too, not us. Now that we have Publish we should only count OUR content."
