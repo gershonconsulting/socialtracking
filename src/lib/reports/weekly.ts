@@ -20,6 +20,7 @@ import { designPdf, bandColor, GOOD, INK, RED, WARN, type DReport } from "@/lib/
 import { GRADE_COLOR, arenaScore, campaignScore, competitorScore, gradeOf, shareOfVoice, shortfallAction, sourceLink, weekVerdict, type Grade } from "@/lib/reports/weekly-grade";
 import { weeklyEmailHtml } from "@/lib/reports/weekly-email";
 import { withAuditBcc } from "@/lib/mail-bcc";
+import { gaSubject } from "@/lib/email/ga-subject";
 import { PRODUCT_NAME, PRODUCT_VERSION } from "@/lib/product";
 import { PUBLISH_ONLY_FROM, isOurWork, loadDeliveries, splitOurWork, type DeliveryRow } from "@/lib/published";
 
@@ -266,7 +267,9 @@ export function weeklyModel(d: WeeklyData, build: string): WeeklyModel {
     footer: `${PRODUCT_NAME} by Gershon.AI · ${d.win.label} · campaign + internal companies · ${build}`,
     attachmentNote: "PDF attached.",
   };
-  const subject = `GC ${PRODUCT_NAME} — Week ${d.win.label} — Grade ${weekGrade ?? "—"}${competitionGrade ? ` · Competition ${competitionGrade}` : ""} · ${pct != null ? `${pct}% of objective · ` : ""}${plural(posts, "post")}`;
+  const subject = gaSubject(PRODUCT_NAME, "All clients", `Weekly report ${d.win.label}`, [
+    `Grade ${weekGrade ?? "—"}`, competitionGrade && `Competition ${competitionGrade}`, pct != null && `${pct}% of objective`, plural(posts, "post"),
+  ]);
   return { subject, report, pct, weekGrade, competitionGrade, arenaGrade, campaigns: camp, internal, attention, best, posts, li, x, delivered, target, onObj, silent, delta };
 }
 
