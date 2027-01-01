@@ -4,6 +4,7 @@ import { getSession } from "@/lib/auth";
 import { Sidebar } from "@/components/layout/sidebar";
 import { ViewFiltersProvider } from "@/lib/view-filters";
 import { ApiRetry } from "@/components/layout/api-retry";
+import { GaDash } from "@/components/layout/ga-dash";
 import { PRODUCT_NAME, PRODUCT_VERSION } from "@/lib/product";
 import { ExtensionInstallBanner } from "@/components/layout/extension-install-banner";
 import { ExtensionSeenReporter } from "@/components/layout/extension-seen-reporter";
@@ -39,6 +40,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
   return (
     <ViewFiltersProvider>
       <ApiRetry />
+      <GaDash />
       <div className="flex h-screen overflow-hidden bg-[#F7F7F8]">
         <Sidebar />
         <main className="flex-1 overflow-y-auto">
