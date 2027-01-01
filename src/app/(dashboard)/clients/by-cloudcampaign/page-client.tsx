@@ -322,11 +322,11 @@ function MonthsTab() {
       <div className="flex items-center justify-between flex-wrap gap-2 mb-4">
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 flex-1">
           {kpis.map((k) => (
-            <div key={k.label} className="bg-white border border-gray-200 rounded-xl p-3 shadow-sm">
+            <div data-ga-tile key={k.label} className="bg-white border border-gray-200 rounded-xl p-3 shadow-sm">
               <div className="text-[11px] uppercase tracking-wide font-semibold text-gray-500 flex items-center gap-1.5">
                 <span className="w-2.5 h-2.5 rounded-full inline-block" style={{ background: k.color }} />{k.label}
               </div>
-              <div className="text-2xl font-extrabold mt-1" style={{ color: k.color }}>{k.val}</div>
+              <div data-ga-value className="text-2xl font-extrabold mt-1" style={{ color: k.color }}>{k.val}</div>
             </div>
           ))}
         </div>

@@ -808,17 +808,17 @@ function Answer({
   line: React.ReactNode; sub?: string; delta?: React.ReactNode; deltaLabel?: string;
 }) {
   return (
-    <div className="gx-card p-5 flex flex-col">
+    <div data-ga-tile style={{ ["--ga-fill" as string]: tone }} className="gx-card p-5 flex flex-col">
       <div className="flex items-center gap-2 text-[13px] font-medium text-gray-600">
         <span className="w-5 h-5 rounded-full bg-gray-900 text-white text-[11px] font-semibold flex items-center justify-center">{n}</span>{q}
       </div>
       <div className="flex items-baseline gap-2 mt-3">
-        <div className="text-[34px] leading-none font-semibold gx-num whitespace-nowrap" style={{ color: tone ?? "#15171C" }}>{value}</div>
+        <div data-ga-value className="text-[34px] leading-none font-semibold gx-num whitespace-nowrap" style={{ color: tone ?? "#15171C" }}>{value}</div>
         {unit && <div className="text-xs text-gray-500">{unit}</div>}
       </div>
       {meter !== undefined && (
         <div className="h-2 bg-gray-100 rounded-full mt-3 overflow-hidden relative">
-          <div className="h-full rounded-full" style={{ width: `${Math.min(100, meter * 100)}%`, background: tone }} />
+          <div data-ga-grow className="h-full rounded-full" style={{ width: `${Math.min(100, meter * 100)}%`, background: tone }} />
         </div>
       )}
       <div className="text-xs text-gray-600 mt-3">{line}</div>
@@ -841,7 +841,7 @@ function Meter({ num, den, provisional }: { num: number; den: number; provisiona
         </span>
       </div>
       <div className="h-1.5 bg-gray-100 rounded-full mt-1 overflow-hidden">
-        <div className="h-full rounded-full" style={{ width: `${Math.min(100, p * 100)}%`, background: c }} />
+        <div data-ga-grow className="h-full rounded-full" style={{ width: `${Math.min(100, p * 100)}%`, background: c }} />
       </div>
     </div>
   );
@@ -882,7 +882,7 @@ function PctBars({ values, labels }: { values: (number | null)[]; labels: string
       {values.map((v, i) => {
         const h = v === null ? 2 : Math.max(1, v * H);
         return (
-          <rect key={i} x={i * 9} y={H - h} width={7} height={h} rx={1} fill={v === null ? C_UNKNOWN : pctTone(v)}>
+          <rect data-ga-rise key={i} x={i * 9} y={H - h} width={7} height={h} rx={1} fill={v === null ? C_UNKNOWN : pctTone(v)}>
             <title>{`${labels[i]}: ${v === null ? "n/a" : `${Math.round(v * 100)}%`}`}</title>
           </rect>
         );
@@ -917,8 +917,8 @@ function PctChart({ labels, values, provisional, every = 2, h = 190 }: { labels:
             <title>{`${labels[i]}: ${v === null ? "nothing due" : `${Math.round(v * 100)}%`}${provisional?.[i] ? " (provisional)" : ""}`}</title>
             {val !== null && (
               <>
-                <rect x={cx - bw / 2} y={y(val)} width={bw} height={Math.max(0, y(0) - y(val))} rx={2} fill={pctTone(val)} />
-                {provisional?.[i] && <rect x={cx - bw / 2} y={y(val)} width={bw} height={Math.max(0, y(0) - y(val))} rx={2} fill="url(#trk-hatch)" />}
+                <rect data-ga-rise x={cx - bw / 2} y={y(val)} width={bw} height={Math.max(0, y(0) - y(val))} rx={2} fill={pctTone(val)} />
+                {provisional?.[i] && <rect data-ga-rise x={cx - bw / 2} y={y(val)} width={bw} height={Math.max(0, y(0) - y(val))} rx={2} fill="url(#trk-hatch)" />}
                 <text x={cx} y={y(val) - 3} textAnchor="middle" fontSize="9" fill="#50545D">{Math.round(val * 100)}</text>
               </>
             )}
@@ -1018,7 +1018,7 @@ function Pipeline({ p }: { p: TrackingDashData["pipeline"] }) {
         <div key={s.label} className="flex items-center gap-2 text-xs">
           <div className="w-24 text-gray-600 shrink-0">{s.label}</div>
           <div className="flex-1 h-4 bg-gray-50 rounded overflow-hidden">
-            <div className="h-full rounded" style={{ width: `${(s.n / max) * 100}%`, background: s.c, minWidth: s.n ? 4 : 0 }} />
+            <div data-ga-grow className="h-full rounded" style={{ width: `${(s.n / max) * 100}%`, background: s.c, minWidth: s.n ? 4 : 0 }} />
           </div>
           <div className="w-8 text-right gx-num font-medium text-gray-900">{s.n}</div>
         </div>
@@ -1050,9 +1050,9 @@ function HeroRing({ rate, provisional }: { rate: number | null; provisional: boo
 
 function HeroStat({ label, value, sub, warn }: { label: string; value: string; sub?: string; warn?: boolean }) {
   return (
-    <div className={"rounded-xl px-3.5 py-2.5 ring-1 " + (warn ? "bg-white/20 ring-white/40" : "bg-white/10 ring-white/15")}>
+    <div data-ga-tile className={"rounded-xl px-3.5 py-2.5 ring-1 " + (warn ? "bg-white/20 ring-white/40" : "bg-white/10 ring-white/15")}>
       <div className="text-[10.5px] font-semibold uppercase tracking-[0.1em] text-white/70">{label}</div>
-      <div className="text-[22px] font-bold leading-tight tabular-nums">{value}</div>
+      <div data-ga-value className="text-[22px] font-bold leading-tight tabular-nums">{value}</div>
       {sub && <div className="text-[11px] text-white/75">{sub}</div>}
     </div>
   );
